@@ -1,5 +1,5 @@
-/// App Drawer grid tiles: app tile and the small
-/// checkbox-with-label row shared by the page and its dialogs.
+/// App Drawer grid tiles: the app tile and the small checkbox-with-label row
+/// shared by the page and its dialogs.
 library;
 
 import 'dart:io';

@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as path;
 import '../widgets/app_snackbar.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import '../services/log_service.dart';
@@ -77,6 +76,7 @@ class _ScriptsPageState extends State<ScriptsPage> {
 
   Future<void> _loadSettings() async {
     final settings = await _settingsService.loadSettings();
+    if (!mounted) return;
     setState(() {
       _currentDirectory = settings.batDirectory;
       _isLoading = false;
@@ -94,6 +94,7 @@ class _ScriptsPageState extends State<ScriptsPage> {
 
     try {
       final groups = await ScriptRepository.loadGroups(_currentDirectory);
+      if (!mounted) return;
       setState(() {
         _batFileGroups = groups;
       });
@@ -231,20 +232,8 @@ class _ScriptsPageState extends State<ScriptsPage> {
       );
       return;
     }
-    final ext = _scriptExtensions.first;
-    var name = 'New script';
-    var n = 1;
     try {
-      while (await File(path.join(_currentDirectory, '$name$ext')).exists()) {
-        name = 'New script (${n++})';
-      }
-      final file = File(path.join(_currentDirectory, '$name$ext'));
-      await file.writeAsString(
-        Platform.isWindows
-            ? '@echo off\nscrcpy\npause\n'
-            : '#!/bin/bash\nscrcpy\n',
-      );
-      if (!Platform.isWindows) await Process.run('chmod', ['+x', file.path]);
+      final file = await ScriptRepository.createScript(_currentDirectory);
       await _loadBatFiles();
       if (mounted && await editScript(context, file)) await _loadBatFiles();
     } catch (e) {

@@ -88,6 +88,7 @@ class _SettingsPageState extends State<SettingsPage> {
     await _createDirectoryIfNeeded(
       AppIconCache.cachePathIn(settings.appIconsDirectory),
     );
+    if (!mounted) return;
 
     setState(() {
       _settings = settings.copyWith(settingsDirectory: dirs.config);

@@ -691,7 +691,6 @@ class ScrcpyCommand {
     );
   }
 
-  /// Generates the flag portion of the scrcpy command.
   // Same-panel requirements scrcpy enforces (app/src/cli.c, v5.0.1). Each
   // `...Blocked` getter is null while its options apply, or the reason they
   // don't, which the panel shows first in the option's tooltip. A blocked
@@ -816,6 +815,8 @@ class ScrcpyCommand {
   static final _bitRate = RegExp(r'^\d+[KkMm]?$');
   static final _signedDecimal = RegExp(r'^-?\d+(\.\d+)?$');
 
+  /// Generates the flag portion of the scrcpy command.
+  ///
   /// Window title and serial are NOT included; CommandNotifier.fullCommand
   /// handles those, and passes the folder bare recording names go to.
   String toCliString({String recordingsDirectory = '', DateTime? now}) {

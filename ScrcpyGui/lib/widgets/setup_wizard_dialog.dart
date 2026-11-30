@@ -235,9 +235,9 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
   /// PATH alone cannot answer this. A process keeps the PATH it inherited at
   /// launch, and WinGet stamps the version into the directory it puts on PATH,
   /// so installing scrcpy while this app is open leaves the app holding a
-  /// stale entry that points at the previous version's deleted folder. When
-  /// PATH comes up empty we look on disk and, if we find it, pin the directory
-  /// in settings so nothing here depends on PATH again.
+  /// stale entry that points at the previous version's deleted folder. It checks
+  /// the configured folder, or PATH when none is set, then looks on disk and,
+  /// if it finds scrcpy, pins the directory in settings.
   Future<void> _recheckScrcpy() async {
     final pinned = await _resolveScrcpy();
     if (!mounted) return;

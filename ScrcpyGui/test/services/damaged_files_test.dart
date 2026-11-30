@@ -104,6 +104,37 @@ void main() {
       '{"bootTab": "Ho',
     );
     expect(SettingsService().takeLoadWarnings(), isEmpty);
+
+    // With nowhere to save, changes still last for the session.
+    await CommandsService().addToFavorites('scrcpy --turn-screen-off');
+    expect(
+      (await CommandsService().loadCommands()).favorites,
+      contains('scrcpy --turn-screen-off'),
+    );
+  });
+
+  test('resetting a damaged unbacked file makes saves work again', () async {
+    Directory(p.join(dir.path, 'scrcpy_gui_settings.json.bak')).createSync();
+    file('scrcpy_gui_settings.json').writeAsStringSync('{"bootTab": "Ho');
+    await SettingsService().loadSettings();
+
+    await SettingsService().resetAllSettings();
+
+    expect(
+      file('scrcpy_gui_settings.json').readAsStringSync(),
+      isNot('{"bootTab": "Ho'),
+    );
+  });
+
+  test('overlapping saves to one file all succeed, last one wins', () async {
+    final target = file('scrcpy_gui_settings.json');
+
+    await Future.wait([
+      for (var i = 0; i < 5; i++)
+        SettingsService().writeAtomically(target, 'v$i'),
+    ]);
+
+    expect(target.readAsStringSync(), 'v4');
   });
 
   test('missing settings files are not an error', () async {
@@ -125,13 +156,10 @@ void main() {
         file('commands.json.bak').readAsStringSync(),
         '{"favorites": ["scrcpy -',
       );
-      expect(
-        SettingsService().takeLoadWarnings(),
-        [
-          'Your saved commands file was damaged and could not be read. '
-              'A copy was kept as commands.json.bak.',
-        ],
-      );
+      expect(SettingsService().takeLoadWarnings(), [
+        'Your saved commands file was damaged and could not be read. '
+            'A copy was kept as commands.json.bak.',
+      ]);
     });
 
     test('reads a valid file untouched', () async {

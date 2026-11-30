@@ -8,7 +8,7 @@ import 'package:scrcpy_gui_prod/widgets/custom_checkbox.dart';
 
 import '../../helpers/themed_app.dart';
 
-// The walkthrough the owner approved for Enable Recording (H5/H6/L9).
+// The Enable Recording walkthrough: what turning recording on shows and sets.
 void main() {
   final recordings = p.join('base', 'ScrcpyGui', 'Recordings');
 

@@ -152,6 +152,7 @@ class _InstancesPanelState extends State<InstancesPanel> {
   @override
   Widget build(BuildContext context) {
     return SurroundingPanel(
+      panelId: 'running',
       icon: Icons.phone_android,
       title: 'Running Instances',
       panelType: 'Running Instances',

@@ -720,8 +720,8 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     final isCollapsible = onToggle != null;
     final showExpandedContent = !isCollapsible || !collapsed;
 
-    // Slivers so only the tiles on screen get built. The 1 px padding is the
-    // inset a bordered Container gave its child.
+    // Slivers so only the tiles on screen get built. The 1 px padding keeps
+    // the content inside the border.
     return DecoratedSliver(
       decoration: panelDecoration(headerColor),
       sliver: SliverPadding(

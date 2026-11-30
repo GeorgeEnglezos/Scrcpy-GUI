@@ -245,6 +245,7 @@ Future<bool> editScript(BuildContext context, File file) async {
     }
     return false;
   }
+  if (!context.mounted) return false;
 
   final fileName = path.basename(file.path);
   final nameController = TextEditingController(
@@ -254,8 +255,6 @@ Future<bool> editScript(BuildContext context, File file) async {
   final ext = path.extension(file.path);
   var saved = false;
   String? nameError;
-
-  if (!context.mounted) return false;
 
   await showDialog<void>(
     context: context,
@@ -379,7 +378,7 @@ Future<bool> editScript(BuildContext context, File file) async {
     ),
   );
 
-  nameController.dispose();
-  contentController.dispose();
+  // Not disposed: the close animation still builds the fields after
+  // showDialog returns, and unused controllers are simply collected.
   return saved;
 }

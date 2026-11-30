@@ -44,6 +44,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
   Future<void> _loadData() async {
     try {
       final commands = await _commandsService.loadCommands();
+      if (!mounted) return;
 
       setState(() {
         lastCommand = commands.lastCommand;
@@ -61,8 +62,8 @@ class _FavoritesPageState extends State<FavoritesPage> {
       await _hydrateCommandIcons(allCommands);
     } catch (e) {
       LogService.error('FavoritesPage/loadData', 'Failed to load', err: e);
-      setState(() => isLoading = false);
       if (mounted) {
+        setState(() => isLoading = false);
         showAppSnackBar(
           context,
           'Error loading data: $e',

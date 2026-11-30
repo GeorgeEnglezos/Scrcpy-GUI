@@ -39,9 +39,6 @@ extension AppThemeColors on BuildContext {
 
   Color get appOnPrimary => watch<ColorThemeNotifier>().current.onPrimary;
 
-  Color get appFieldBorder =>
-      watch<ColorThemeNotifier>().current.fieldBorder;
-
   /// Shared look of every labelled input. Borders come from the theme.
   InputDecoration fieldDecoration(String label, {Widget? suffix}) =>
       InputDecoration(

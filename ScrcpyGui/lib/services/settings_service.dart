@@ -42,7 +42,8 @@ class SettingsService {
   @visibleForTesting
   static void debugSetSettings(AppSettings? settings) =>
       _cachedSettings = settings;
-  static AppDrawerSettings? get currentAppDrawerSettings => _cachedAppDrawerSettings;
+  static AppDrawerSettings? get currentAppDrawerSettings =>
+      _cachedAppDrawerSettings;
 
   /// Fires when [AppSettings] is persisted. Subscribe to be notified of
   /// changes that affect the app shell (boot tab, panel order, scrcpy
@@ -80,8 +81,9 @@ class SettingsService {
     } catch (e) {
       final backedUp = await backUpDamagedFile(settingsFile, 'settings', e);
       // The file existed, so this is not a new install: skip the wizard.
-      final defaults =
-          AppSettings.defaultSettings().copyWith(setupCompleted: true);
+      final defaults = AppSettings.defaultSettings().copyWith(
+        setupCompleted: true,
+      );
       if (backedUp) {
         await saveSettings(defaults);
       } else {
@@ -120,8 +122,9 @@ class SettingsService {
         )
         .toList();
 
-    final missing =
-        defaults.where((panel) => !currentIds.contains(panel.id)).toList();
+    final missing = defaults
+        .where((panel) => !currentIds.contains(panel.id))
+        .toList();
 
     if (missing.isEmpty) {
       // Length unchanged AND no deprecated entries removed → no change at all.
@@ -190,7 +193,11 @@ class SettingsService {
       if (notify) _appSettingsNotifier.notify();
       return true;
     } catch (e) {
-      LogService.error('SettingsService/saveSettings', 'Failed to save settings', err: e);
+      LogService.error(
+        'SettingsService/saveSettings',
+        'Failed to save settings',
+        err: e,
+      );
       return false;
     }
   }
@@ -210,11 +217,20 @@ class SettingsService {
   }
 
   /// Writes via a temp file and a rename so a process killed mid-write leaves
-  /// the previous file intact instead of a truncated one. Also used for
-  /// commands.json. Window geometry
-  /// saves land here on every move and resize, so a torn write is no longer a
-  /// once-in-a-blue-moon risk.
-  Future<void> writeAtomically(File file, String contents) async {
+  /// the previous file intact. Skips files that are damaged and could not be
+  /// backed up. Writes to one file run one after another: two in flight would
+  /// share the .tmp file and the second rename would fail.
+  Future<void> writeAtomically(File file, String contents) {
+    final next = (_pendingWrites[file.path] ?? Future<void>.value())
+        .catchError((Object _) {})
+        .then((_) => _writeNow(file, contents));
+    _pendingWrites[file.path] = next;
+    return next;
+  }
+
+  static final Map<String, Future<void>> _pendingWrites = {};
+
+  Future<void> _writeNow(File file, String contents) async {
     if (_unbackedFiles.contains(file.path)) return;
     final temp = File('${file.path}.tmp');
     await temp.writeAsString(contents, flush: true);
@@ -233,6 +249,7 @@ class SettingsService {
     _cachedAppDrawerSettings = null;
     _loadWarnings.clear();
     _unbackedFiles.clear();
+    _pendingWrites.clear();
   }
 
   /// Returns the app settings directory
@@ -254,8 +271,9 @@ class SettingsService {
     final downloads = settings.downloadsDirectory.isEmpty
         ? dirs.downloads
         : settings.downloadsDirectory;
-    final scripts =
-        settings.batDirectory.isEmpty ? downloads : settings.batDirectory;
+    final scripts = settings.batDirectory.isEmpty
+        ? downloads
+        : settings.batDirectory;
     // The location that holds the cache folder, not the folder itself, so an
     // existing <cache>/app_icons is still found.
     final appIcons = settings.appIconsDirectory.isEmpty
@@ -283,10 +301,10 @@ class SettingsService {
     final settingsDir = await getSettingsDirectory();
     final settingsFile = File(p.join(settingsDir, _settingsFileName));
 
-    // Delete the settings file
     if (await settingsFile.exists()) {
       await settingsFile.delete();
     }
+    _unbackedFiles.remove(settingsFile.path);
 
     await saveSettings(AppSettings.defaultSettings());
     await resetAppDrawerSettings();
@@ -304,8 +322,9 @@ class SettingsService {
 
     if (await file.exists()) {
       try {
-        final loaded =
-            AppDrawerSettings.fromJsonString(await file.readAsString());
+        final loaded = AppDrawerSettings.fromJsonString(
+          await file.readAsString(),
+        );
         _cachedAppDrawerSettings = loaded;
         return loaded;
       } catch (e) {
@@ -337,7 +356,11 @@ class SettingsService {
       _appDrawerNotifier.notify();
       return true;
     } catch (e) {
-      LogService.error('SettingsService/saveAppDrawerSettings', 'Failed to save app drawer settings', err: e);
+      LogService.error(
+        'SettingsService/saveAppDrawerSettings',
+        'Failed to save app drawer settings',
+        err: e,
+      );
       return false;
     }
   }
@@ -350,6 +373,7 @@ class SettingsService {
     if (await file.exists()) {
       await file.delete();
     }
+    _unbackedFiles.remove(file.path);
 
     await saveAppDrawerSettings(AppDrawerSettings());
   }

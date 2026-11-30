@@ -52,8 +52,10 @@ class CommandExecutor {
     bool forceNewTerminal = false,
     bool showOutputOnSuccess = false,
   }) async {
-    LogService.info('CommandExecutor/executeCommand',
-        'source=$source cmd=${LogService.sanitizeMessage(command)}');
+    LogService.info(
+      'CommandExecutor/executeCommand',
+      'source=$source cmd=${LogService.sanitizeMessage(command)}',
+    );
     if (!context.mounted) return;
     // A mirror session can outlive the page that started it, so the exit
     // report goes through the root navigator instead of [context].
@@ -77,7 +79,8 @@ class CommandExecutor {
       await CommandsService().trackCommandExecution(command);
     }
 
-    final openInNewWindow = forceNewTerminal ||
+    final openInNewWindow =
+        forceNewTerminal ||
         (SettingsService.currentSettings?.openCmdWindows ?? false);
 
     if (openInNewWindow) {
@@ -143,9 +146,12 @@ class CommandExecutor {
   /// forever on "Press Enter to continue..." and never exit.
   @visibleForTesting
   static String withoutPauseOnExit(String command) => command.replaceAllMapped(
-        RegExp(r'"(?:\\"|[^"])*"|\s+--pause-on-exit(?:=\S*)?(?=\s|$)'),
-        (m) => m[0]!.startsWith('"') ? m[0]! : '',
-      );
+    RegExp(r'"(?:\\"|[^"])*"|\s+--pause-on-exit(?:=\S*)?(?=\s|$)'),
+    (m) {
+      final match = m[0] ?? '';
+      return match.startsWith('"') ? match : '';
+    },
+  );
 
   /// Logs how an inline command ended. Success is decided by the exit code:
   /// a non-zero exit opens the output dialog as a failure; a zero exit shows
@@ -163,13 +169,13 @@ class CommandExecutor {
     final output = failed
         ? [result.stdout, result.stderr].where((s) => s.isNotEmpty).join('\n')
         : result.stdout.isNotEmpty
-            ? result.stdout
-            : result.stderr;
+        ? result.stdout
+        : result.stderr;
     if (failed) {
       LogService.error(
         'CommandExecutor/executeCommand',
         'Command exited ${result.exitCode}: $loggedCmd'
-        '${result.stderr.isNotEmpty ? '\n${result.stderr}' : ''}',
+            '${result.stderr.isNotEmpty ? '\n${result.stderr}' : ''}',
       );
     } else if (output.isNotEmpty) {
       LogService.info(
@@ -227,8 +233,10 @@ class CommandExecutor {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child:
-                Text('Close', style: TextStyle(color: dialogContext.appPrimary)),
+            child: Text(
+              'Close',
+              style: TextStyle(color: dialogContext.appPrimary),
+            ),
           ),
         ],
       ),
@@ -380,7 +388,10 @@ class CommandExecutor {
       );
     } catch (e) {
       LogService.error(
-          'CommandExecutor/generateScript', 'Failed to save script', err: e);
+        'CommandExecutor/generateScript',
+        'Failed to save script',
+        err: e,
+      );
       if (!context.mounted) return;
       showAppSnackBar(
         context,

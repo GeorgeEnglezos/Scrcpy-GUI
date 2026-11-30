@@ -31,8 +31,8 @@ class ScriptRepository {
   static List<String> get scriptExtensions => Platform.isWindows
       ? const ['.bat', '.cmd']
       : Platform.isMacOS
-          ? const ['.sh', '.command']
-          : const ['.sh'];
+      ? const ['.sh', '.command']
+      : const ['.sh'];
 
   static bool isScriptFile(String path) {
     final lower = path.toLowerCase();
@@ -94,14 +94,33 @@ class ScriptRepository {
     if (targetPath != file.path) {
       // Only Linux file systems are case-sensitive; elsewhere a.sh and A.sh
       // are one file.
-      final sameFile = Platform.isLinux
-          ? targetPath == file.path
-          : targetPath.toLowerCase() == file.path.toLowerCase();
+      final sameFile =
+          !Platform.isLinux &&
+          targetPath.toLowerCase() == file.path.toLowerCase();
       if (!sameFile && await File(targetPath).exists()) return null;
       target = await file.rename(targetPath);
     }
     await target.writeAsString(content);
     return target;
+  }
+
+  /// Creates a starter script in [directory] under the first free
+  /// "New script" name and returns it.
+  static Future<File> createScript(String directory) async {
+    final ext = scriptExtensions.first;
+    var name = 'New script';
+    var n = 1;
+    while (await File(p.join(directory, '$name$ext')).exists()) {
+      name = 'New script (${n++})';
+    }
+    final file = File(p.join(directory, '$name$ext'));
+    await file.writeAsString(
+      Platform.isWindows
+          ? '@echo off\nscrcpy\npause\n'
+          : '#!/bin/bash\nscrcpy\n',
+    );
+    if (!Platform.isWindows) await Process.run('chmod', ['+x', file.path]);
+    return file;
   }
 
   /// Copies the script files in [paths] into [directory]. Files that are not
@@ -152,11 +171,9 @@ class ScriptRepository {
         .compareTo(p.basename(b.path).toLowerCase());
 
     final entities = await dir.list().toList();
-    final rootFiles = entities
-        .whereType<File>()
-        .where((f) => isScriptFile(f.path))
-        .toList()
-      ..sort(byName);
+    final rootFiles =
+        entities.whereType<File>().where((f) => isScriptFile(f.path)).toList()
+          ..sort(byName);
     final subDirs = entities.whereType<Directory>().toList()..sort(byName);
 
     final groups = <ScriptGroup>[];
@@ -164,11 +181,12 @@ class ScriptRepository {
       groups.add(ScriptGroup(name: 'Root', isRoot: true, files: rootFiles));
     }
     for (final subDir in subDirs) {
-      final subFiles = (await subDir.list().toList())
-          .whereType<File>()
-          .where((f) => isScriptFile(f.path))
-          .toList()
-        ..sort(byName);
+      final subFiles =
+          (await subDir.list().toList())
+              .whereType<File>()
+              .where((f) => isScriptFile(f.path))
+              .toList()
+            ..sort(byName);
       if (subFiles.isNotEmpty) {
         groups.add(
           ScriptGroup(

@@ -127,6 +127,7 @@ class _CustomTextFieldState extends State<CustomTextField> {
         height: kRowHeight,
         child: TextField(
           controller: _controller,
+          enabled: widget.enabled,
           onChanged: widget.onChanged,
           inputFormatters: widget.inputFormatters,
           style: TextStyle(

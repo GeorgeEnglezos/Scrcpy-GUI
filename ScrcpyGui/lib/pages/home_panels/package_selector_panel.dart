@@ -173,6 +173,7 @@ class _PackageSelectorPanelState extends State<PackageSelectorPanel> {
         : (packageLabels[cmd.selectedPackage] ?? cmd.selectedPackage);
 
     return SurroundingPanel(
+      panelId: 'package',
       title: 'Applications',
       icon: Icons.apps,
       panelType: 'Package Selector',

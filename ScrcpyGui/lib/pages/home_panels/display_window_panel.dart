@@ -117,7 +117,7 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
         flag: '--display-orientation',
         label: 'Display Orientation',
         description:
-            'Set the display orientation in degrees (0, 90, 180, 270). This only affects the client-side display, not recordings.',
+            'Set the display orientation: 0, 90, 180, 270 (clockwise), or flip0/flip90/flip180/flip270 (mirrored). This only affects the client-side display, not recordings.',
         inUse: cmd.rotation.isNotEmpty,
         onClear: () => notifier.update(notifier.current.copyWith(rotation: '')),
         build: (o) => CustomSearchBar(
@@ -295,7 +295,7 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
         flag: '--no-window',
         label: 'No Window',
         description:
-            'Disable the scrcpy window, for example to record or to play audio only. Implies No Video Playback.',
+            'Disable the scrcpy window, for example to record or to play audio only. Implies No Video Playback and No Control.',
         inUse: cmd.noWindow,
         onClear: () => notifier.update(notifier.current.copyWith(noWindow: false)),
         build: (o) => CustomCheckbox(

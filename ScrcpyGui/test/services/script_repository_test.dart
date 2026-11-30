@@ -48,6 +48,15 @@ void main() {
     });
   });
 
+  test('createScript picks the next free name', () async {
+    script('New script', 'taken');
+
+    final created = await ScriptRepository.createScript(dir.path);
+
+    expect(p.basename(created.path), 'New script (1)$ext');
+    expect(created.readAsStringSync(), contains('scrcpy'));
+  });
+
   group('copyIntoFolder', () {
     test('an existing file is skipped once, not also an error', () async {
       final source = Directory.systemTemp.createTempSync('scripts_src');

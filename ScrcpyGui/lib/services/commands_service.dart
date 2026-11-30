@@ -40,8 +40,11 @@ class CommandsService {
     for (final entry in data.mostUsed.entries) {
       final updatedKey = AdbService.normalizeScrcpyExecutable(entry.key);
       // Merge counts in case two old keys normalise to the same new key
-      updatedMostUsed[updatedKey] = (updatedMostUsed[updatedKey] ?? 0) + entry.value;
-      if (updatedKey != entry.key) { changed = true; }
+      updatedMostUsed[updatedKey] =
+          (updatedMostUsed[updatedKey] ?? 0) + entry.value;
+      if (updatedKey != entry.key) {
+        changed = true;
+      }
     }
     if (changed) {
       data.mostUsed
@@ -63,10 +66,14 @@ class CommandsService {
         return loaded;
       } catch (e) {
         // Moved aside before the defaults below are written over it; if
-        // that fails the defaults stay in memory only.
-        final backedUp =
-            await SettingsService().backUpDamagedFile(file, 'saved commands', e);
-        if (!backedUp) return _cachedCommands = _defaultCommands();
+        // that fails the data lives in memory only, so later loads must
+        // return that same object or this session's changes are lost.
+        final backedUp = await SettingsService().backUpDamagedFile(
+          file,
+          'saved commands',
+          e,
+        );
+        if (!backedUp) return _cachedCommands ??= _defaultCommands();
       }
     }
 
@@ -87,8 +94,10 @@ class CommandsService {
   Future<bool> saveCommands(CommandsData commands) async {
     try {
       _cachedCommands = commands;
-      await SettingsService()
-          .writeAtomically(File(await _commandsPath), commands.toJsonString());
+      await SettingsService().writeAtomically(
+        File(await _commandsPath),
+        commands.toJsonString(),
+      );
       return true;
     } catch (e) {
       LogService.error(
@@ -146,7 +155,10 @@ class CommandsService {
     final commands = await loadCommands();
     final stored = AdbService.applySerial(command, null);
     if (commands.favorites.contains(stored)) return;
-    commands.favorites.insert(index.clamp(0, commands.favorites.length), stored);
+    commands.favorites.insert(
+      index.clamp(0, commands.favorites.length),
+      stored,
+    );
     await saveCommands(commands);
   }
 

@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import '../models/color_preset.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_constants.dart';
 
@@ -123,9 +124,9 @@ double contrastRatio(Color a, Color b) {
 }
 
 /// [hue] darkened until it reaches 4.5:1 (WCAG AA text) on a light
-/// [surface]; dark surfaces keep it as is. 0.18 is the split `onColor` uses.
+/// [surface]; dark surfaces (white text per `onColor`) keep it as is.
 Color readableOn(Color hue, Color surface) {
-  if (surface.computeLuminance() <= 0.18) return hue;
+  if (onColor(surface) == Colors.white) return hue;
   var hsl = HSLColor.fromColor(hue);
   while (contrastRatio(hsl.toColor(), surface) < 4.5 && hsl.lightness > 0) {
     hsl = hsl.withLightness((hsl.lightness - 0.02).clamp(0.0, 1.0));
