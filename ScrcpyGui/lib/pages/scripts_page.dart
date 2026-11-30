@@ -10,6 +10,7 @@ import '../services/settings_service.dart';
 import '../theme/app_theme_colors.dart';
 import '../widgets/script_tile.dart';
 import '../widgets/page_header.dart';
+import '../widgets/panel_section.dart';
 
 class ScriptsPage extends StatefulWidget {
   const ScriptsPage({super.key});
@@ -46,8 +47,7 @@ class _ScriptsPageState extends State<ScriptsPage> {
       }
       if (skipped > 0) {
         if (message.isNotEmpty) message += '\n';
-        message +=
-            '$skipped file(s) skipped (not a script or already there)';
+        message += '$skipped file(s) skipped (not a script or already there)';
       }
       if (errors.isNotEmpty) {
         if (message.isNotEmpty) message += '\n';
@@ -189,19 +189,20 @@ class _ScriptsPageState extends State<ScriptsPage> {
             ),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(32),
+                // Same outer padding and gaps as the App Drawer.
+                padding: const EdgeInsets.all(16),
                 child: Column(
                   children: [
                     if (_isDragging || _batFileGroups.isEmpty) ...[
                       _buildDropZone(),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 16),
                     ],
                     // Groups
                     if (_batFileGroups.isEmpty)
                       _buildEmptyState()
                     else
                       Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           for (final group in _batFileGroups)
                             _buildGroupSection(group),
@@ -373,11 +374,24 @@ class _ScriptsPageState extends State<ScriptsPage> {
 
   Widget _buildGroupSection(ScriptGroup group) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
-      child: ScriptGroupSection(
-        group: group,
-        iconFor: (file) => _scriptIconByPackage[_extractScriptPackage(file)],
-        onChanged: _loadBatFiles,
+      padding: const EdgeInsets.only(bottom: 16),
+      child: PanelSection(
+        icon: group.isRoot ? Icons.folder_special : Icons.folder,
+        title: group.name,
+        count: group.files.length,
+        accentColor: context.appPrimary,
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final file in group.files)
+              ScriptTile(
+                file: file,
+                iconFile: _scriptIconByPackage[_extractScriptPackage(file)],
+                onChanged: _loadBatFiles,
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -23,6 +23,7 @@ import '../services/windows_shortcut_service.dart';
 import '../theme/app_theme_colors.dart';
 import '../widgets/icon_fetch_method_picker.dart';
 import '../widgets/page_header.dart';
+import '../widgets/panel_section.dart';
 import '../widgets/script_tile.dart';
 import 'app_drawer/app_drawer_dialogs.dart';
 import 'app_drawer/app_drawer_tiles.dart';
@@ -31,8 +32,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_constants.dart';
 
 const _kGridMinTileWidth = 110.0;
-const _kGroupHeaderBorderRadius = 12.0;
-const _kGroupHeaderPadding = 10.0;
 
 class AppDrawerPage extends StatefulWidget {
   const AppDrawerPage({super.key});
@@ -684,7 +683,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     _scheduleScriptIconRefresh(allFiles, controller);
     final visibleGroups = groups.where((g) => g.files.isNotEmpty).toList();
 
-    // Same folder sections and tiles as the Scripts tab.
+    // Same tiles as the Scripts tab.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -720,176 +719,97 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     final headerColor = accentColor;
     final isCollapsible = onToggle != null;
     final showExpandedContent = !isCollapsible || !collapsed;
-    final borderRadius = BorderRadius.circular(_kGroupHeaderBorderRadius);
 
     // Slivers so only the tiles on screen get built. The 1 px padding is the
     // inset a bordered Container gave its child.
     return DecoratedSliver(
-      decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        border: Border.all(color: headerColor.withValues(alpha: 0.3), width: 1),
-      ),
+      decoration: panelDecoration(headerColor),
       sliver: SliverPadding(
         padding: const EdgeInsets.all(1),
         sliver: SliverMainAxisGroup(
           slivers: [
             SliverToBoxAdapter(
-              child: InkWell(
+              child: PanelSectionHeader(
+                icon: icon,
+                title: title,
+                count: count,
+                accentColor: headerColor,
+                open: showExpandedContent,
                 onTap: onToggle,
-                borderRadius: borderRadius,
-                child: Container(
-                  padding: const EdgeInsets.all(_kGroupHeaderPadding),
-                  decoration: BoxDecoration(
-                    color: headerColor.withValues(alpha: 0.1),
-                    borderRadius: showExpandedContent
-                        ? const BorderRadius.only(
-                            topLeft: Radius.circular(_kGroupHeaderBorderRadius),
-                            topRight: Radius.circular(
-                              _kGroupHeaderBorderRadius,
-                            ),
-                          )
-                        : borderRadius,
-                    border: showExpandedContent
-                        ? Border(
-                            bottom: BorderSide(
-                              color: headerColor.withValues(alpha: 0.25),
-                              width: 1,
-                            ),
-                          )
-                        : null,
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: headerColor.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(icon, size: 18, color: headerColor),
+                trailing: [
+                  if (onRename != null || onDelete != null)
+                    Container(
+                      margin: const EdgeInsets.only(right: 4),
+                      decoration: BoxDecoration(
+                        color: headerColor.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                title,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: context.appTextPrimary,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: headerColor.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                '$count',
-                                style: TextStyle(
-                                  color: headerColor,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (onRename != null || onDelete != null)
-                        Container(
-                          margin: const EdgeInsets.only(right: 4),
-                          decoration: BoxDecoration(
-                            color: headerColor.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: PopupMenuButton<String>(
-                            icon: Icon(
-                              Icons.more_vert,
-                              size: 18,
-                              color: headerColor,
-                            ),
-                            color: context.appSurface,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                              minWidth: 32,
-                              minHeight: 32,
-                            ),
-                            onSelected: (value) {
-                              switch (value) {
-                                case 'rename':
-                                  onRename?.call();
-                                  break;
-                                case 'delete':
-                                  onDelete?.call();
-                                  break;
-                                case 'up':
-                                  onMoveUp?.call();
-                                  break;
-                                case 'down':
-                                  onMoveDown?.call();
-                                  break;
-                              }
-                            },
-                            itemBuilder: (_) => [
-                              if (onMoveUp != null)
-                                const PopupMenuItem(
-                                  value: 'up',
-                                  child: Text('Move Up'),
-                                ),
-                              if (onMoveDown != null)
-                                const PopupMenuItem(
-                                  value: 'down',
-                                  child: Text('Move Down'),
-                                ),
-                              if (onRename != null)
-                                const PopupMenuItem(
-                                  value: 'rename',
-                                  child: Text('Rename'),
-                                ),
-                              if (onDelete != null)
-                                PopupMenuItem(
-                                  value: 'delete',
-                                  child: Text(
-                                    'Delete',
-                                    style: TextStyle(
-                                      color: Colors.red.shade300,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      if (isCollapsible)
-                        Icon(
-                          collapsed ? Icons.expand_more : Icons.expand_less,
-                          size: 20,
+                      child: PopupMenuButton<String>(
+                        icon: Icon(
+                          Icons.more_vert,
+                          size: 18,
                           color: headerColor,
                         ),
-                    ],
-                  ),
-                ),
+                        color: context.appSurface,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 32,
+                        ),
+                        onSelected: (value) {
+                          switch (value) {
+                            case 'rename':
+                              onRename?.call();
+                              break;
+                            case 'delete':
+                              onDelete?.call();
+                              break;
+                            case 'up':
+                              onMoveUp?.call();
+                              break;
+                            case 'down':
+                              onMoveDown?.call();
+                              break;
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          if (onMoveUp != null)
+                            const PopupMenuItem(
+                              value: 'up',
+                              child: Text('Move Up'),
+                            ),
+                          if (onMoveDown != null)
+                            const PopupMenuItem(
+                              value: 'down',
+                              child: Text('Move Down'),
+                            ),
+                          if (onRename != null)
+                            const PopupMenuItem(
+                              value: 'rename',
+                              child: Text('Rename'),
+                            ),
+                          if (onDelete != null)
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: Text(
+                                'Delete',
+                                style: TextStyle(color: Colors.red.shade300),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  if (isCollapsible)
+                    Icon(
+                      collapsed ? Icons.expand_more : Icons.expand_less,
+                      size: 20,
+                      color: headerColor,
+                    ),
+                ],
               ),
             ),
             if (showExpandedContent)
-              SliverPadding(
-                padding: const EdgeInsets.only(
-                  top: 12,
-                  left: 24,
-                  right: 24,
-                  bottom: 24,
-                ),
-                sliver: content,
-              ),
+              SliverPadding(padding: kPanelContentPadding, sliver: content),
           ],
         ),
       ),

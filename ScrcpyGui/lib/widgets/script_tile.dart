@@ -166,7 +166,7 @@ class ScriptTile extends StatelessWidget {
 }
 
 /// A script folder: its heading, then its scripts as wrapping tiles.
-/// Used as-is by both the Scripts tab and the App Drawer.
+/// Used inside the App Drawer's Scripts panel.
 class ScriptGroupSection extends StatelessWidget {
   final ScriptGroup group;
 
