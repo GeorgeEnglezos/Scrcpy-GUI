@@ -28,6 +28,12 @@ class _CommonCommandsPanelState extends State<CommonCommandsPanel> {
     '@flip0', '@flip90', '@flip180', '@flip270',
   ];
 
+  final List<String> hwdecOptions = [
+    'auto', 'disabled', 'vaapi', 'd3d11va', 'videotoolbox',
+  ];
+
+  final List<String> minSizeAlignmentOptions = ['1', '2', '4', '8', '16'];
+
   DeviceManagerService? _deviceManager;
 
   @override
@@ -102,6 +108,8 @@ class _CommonCommandsPanelState extends State<CommonCommandsPanel> {
         printFps: false,
         timeLimit: '',
         powerOffOnClose: false,
+        hwdec: '',
+        minSizeAlignment: '',
       )),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -251,26 +259,48 @@ class _CommonCommandsPanelState extends State<CommonCommandsPanel> {
           Row(
             children: [
               Expanded(
-                child: AbsorbPointer(
-                  absorbing: !hasDevices,
-                  child: Opacity(
-                    opacity: hasDevices ? 1 : 0.5,
-                    child: CustomSearchBar(
-                      hintText: hasDevices
-                          ? "Search Codec..."
-                          : "No device connected",
-                      value: cmd.videoCodecEncoderPair.isEmpty
-                          ? null
-                          : cmd.videoCodecEncoderPair,
-                      suggestions: videoCodecOptions,
-                      onChanged: (val) =>
-                          notifier.update(cmd.copyWith(videoCodecEncoderPair: val)),
-                      onClear: () =>
-                          notifier.update(cmd.copyWith(videoCodecEncoderPair: '')),
-                      onReload: _loadVideoCodecs,
-                      tooltip: 'Select a video codec (h264, h265 or av1). Default is h264. The available encoders can be listed from the device.',
-                    ),
-                  ),
+                child: CustomSearchBar(
+                  disabledReason: hasDevices ? null : 'Needs a connected device.',
+                  hintText: hasDevices
+                      ? "Search Codec..."
+                      : "No device connected",
+                  value: cmd.videoCodecEncoderPair.isEmpty
+                      ? null
+                      : cmd.videoCodecEncoderPair,
+                  suggestions: videoCodecOptions,
+                  onChanged: (val) =>
+                      notifier.update(cmd.copyWith(videoCodecEncoderPair: val)),
+                  onClear: () =>
+                      notifier.update(cmd.copyWith(videoCodecEncoderPair: '')),
+                  onReload: _loadVideoCodecs,
+                  tooltip: 'Select a video codec (h264, h265, av1, vp8 or vp9). Default is h264. The available encoders can be listed from the device.',
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: CustomSearchBar(
+                  hintText: 'Hardware Decoding',
+                  value: cmd.hwdec.isEmpty ? null : cmd.hwdec,
+                  suggestions: hwdecOptions,
+                  onChanged: (val) =>
+                      notifier.update(cmd.copyWith(hwdec: val)),
+                  onClear: () => notifier.update(cmd.copyWith(hwdec: '')),
+                  tooltip: 'Configure hardware video decoding on the computer: auto (first available hardware decoder, software otherwise), disabled (software decoding), vaapi (Linux only), d3d11va (Windows only), videotoolbox (macOS only). Default is auto.',
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: CustomSearchBar(
+                  hintText: 'Min Size Alignment',
+                  value: cmd.minSizeAlignment.isEmpty
+                      ? null
+                      : cmd.minSizeAlignment,
+                  suggestions: minSizeAlignmentOptions,
+                  onChanged: (val) =>
+                      notifier.update(cmd.copyWith(minSizeAlignment: val)),
+                  onClear: () =>
+                      notifier.update(cmd.copyWith(minSizeAlignment: '')),
+                  tooltip: 'Force the video width and height to be multiples of this value (1, 2, 4, 8 or 16). The actual alignment is the maximum of this value and the codec requirement. Default is 1.',
                 ),
               ),
             ],

@@ -138,6 +138,7 @@ class _CameraCommandsPanelState extends State<CameraCommandsPanel> {
               const SizedBox(width: 16),
               Expanded(
                 child: CustomCheckbox(
+                  disabledReason: cmd.cameraHighSpeedBlocked,
                   label: 'High Speed Mode',
                   value: cmd.cameraHighSpeed,
                   onChanged: (val) =>

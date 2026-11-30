@@ -99,6 +99,7 @@ class _InputControlPanelState extends State<InputControlPanel> {
               const SizedBox(width: 16),
               Expanded(
                 child: CustomCheckbox(
+                  disabledReason: cmd.mouseSdkOptionsBlocked,
                   label: 'No Mouse Hover',
                   value: cmd.noMouseHover,
                   onChanged: (val) =>
@@ -123,6 +124,7 @@ class _InputControlPanelState extends State<InputControlPanel> {
               const SizedBox(width: 16),
               Expanded(
                 child: CustomCheckbox(
+                  disabledReason: cmd.keyboardSdkOptionsBlocked,
                   label: 'No Key Repeat',
                   value: cmd.noKeyRepeat,
                   onChanged: (val) =>
@@ -133,6 +135,7 @@ class _InputControlPanelState extends State<InputControlPanel> {
               const SizedBox(width: 16),
               Expanded(
                 child: CustomCheckbox(
+                  disabledReason: cmd.keyboardSdkOptionsBlocked,
                   label: 'Raw Key Events',
                   value: cmd.rawKeyEvents,
                   onChanged: (val) =>
@@ -147,6 +150,7 @@ class _InputControlPanelState extends State<InputControlPanel> {
             children: [
               Expanded(
                 child: CustomCheckbox(
+                  disabledReason: cmd.keyboardSdkOptionsBlocked,
                   label: 'Prefer Text Injection',
                   value: cmd.preferText,
                   onChanged: (val) =>

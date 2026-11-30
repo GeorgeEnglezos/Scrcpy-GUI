@@ -27,6 +27,7 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
     'metal',
     'software',
   ];
+  final List<String> renderFitOptions = ['letterbox', 'unscaled', 'stretched'];
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +50,9 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
         displayBuffer: '',
         renderDriver: '',
         forceAdbForward: false,
+        renderFit: '',
+        noWindowAspectRatioLock: false,
+        keepActive: false,
       )),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -158,6 +162,43 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(forceAdbForward: val)),
                   tooltip: 'Do not attempt to use "adb reverse" to connect to the device.',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: CustomSearchBar(
+                  hintText: 'Render Fit',
+                  value: cmd.renderFit.isEmpty ? null : cmd.renderFit,
+                  suggestions: renderFitOptions,
+                  onChanged: (val) =>
+                      notifier.update(cmd.copyWith(renderFit: val)),
+                  onClear: () =>
+                      notifier.update(cmd.copyWith(renderFit: '')),
+                  tooltip: 'How the video fits the window: letterbox (keep aspect ratio, add black bars), stretched (fill the window, ignore aspect ratio), unscaled (no scaling). Default is letterbox, or unscaled with Flex Display.',
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: CustomCheckbox(
+                  label: 'No Aspect Ratio Lock',
+                  value: cmd.noWindowAspectRatioLock,
+                  onChanged: (val) => notifier
+                      .update(cmd.copyWith(noWindowAspectRatioLock: val)),
+                  tooltip: 'Let the window be resized freely instead of keeping the device aspect ratio.',
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: CustomCheckbox(
+                  label: 'Keep Active',
+                  value: cmd.keepActive,
+                  onChanged: (val) =>
+                      notifier.update(cmd.copyWith(keepActive: val)),
+                  tooltip: 'Keep the device screen on by periodically simulating user activity. Cannot be used with No Control.',
                 ),
               ),
             ],

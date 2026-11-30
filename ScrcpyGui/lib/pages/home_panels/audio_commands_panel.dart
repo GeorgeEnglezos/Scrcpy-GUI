@@ -174,6 +174,7 @@ class _AudioCommandsPanelState extends State<AudioCommandsPanel> {
               const SizedBox(width: 16),
               Expanded(
                 child: CustomCheckbox(
+                  disabledReason: cmd.audioDupBlocked,
                   label: 'Audio Duplication',
                   value: cmd.audioDup,
                   onChanged: (val) =>

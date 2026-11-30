@@ -86,18 +86,13 @@ class _RecordingCommandsPanelState extends State<RecordingCommandsPanel> {
               const SizedBox(width: 16),
               Expanded(
                 flex: 2,
-                child: AbsorbPointer(
-                  absorbing: !enableRecording,
-                  child: Opacity(
-                    opacity: enableRecording ? 1.0 : 0.5,
-                    child: CustomTextField(
-                      label: 'File Name',
-                      value: cmd.outputFile,
-                      onChanged: (val) =>
-                          notifier.update(cmd.copyWith(outputFile: val)),
-                      tooltip: 'Set the file path for recording. The format is determined by the file extension or the output format option.',
-                    ),
-                  ),
+                child: CustomTextField(
+                  disabledReason: cmd.recordingOptionsBlocked,
+                  label: 'File Name',
+                  value: cmd.outputFile,
+                  onChanged: (val) =>
+                      notifier.update(cmd.copyWith(outputFile: val)),
+                  tooltip: 'Set the file path for recording. The format is determined by the file extension or the output format option.',
                 ),
               ),
             ],
@@ -108,21 +103,16 @@ class _RecordingCommandsPanelState extends State<RecordingCommandsPanel> {
           Row(
             children: [
               Expanded(
-                child: AbsorbPointer(
-                  absorbing: !enableRecording,
-                  child: Opacity(
-                    opacity: enableRecording ? 1.0 : 0.5,
-                    child: CustomSearchBar(
-                      hintText: 'Select format',
-                      suggestions: outputFormats,
-                      value: cmd.outputFormat.isEmpty ? null : cmd.outputFormat,
-                      onChanged: (val) =>
-                          notifier.update(cmd.copyWith(outputFormat: val)),
-                      onClear: () =>
-                          notifier.update(cmd.copyWith(outputFormat: '')),
-                      tooltip: 'Force recording format (mp4, mkv, m4a, mka, opus, aac, flac or wav).',
-                    ),
-                  ),
+                child: CustomSearchBar(
+                  disabledReason: cmd.recordingOptionsBlocked,
+                  hintText: 'Select format',
+                  suggestions: outputFormats,
+                  value: cmd.outputFormat.isEmpty ? null : cmd.outputFormat,
+                  onChanged: (val) =>
+                      notifier.update(cmd.copyWith(outputFormat: val)),
+                  onClear: () =>
+                      notifier.update(cmd.copyWith(outputFormat: '')),
+                  tooltip: 'Force recording format (mp4, mkv, m4a, mka, opus, aac, flac or wav).',
                 ),
               ),
             ],
@@ -133,23 +123,18 @@ class _RecordingCommandsPanelState extends State<RecordingCommandsPanel> {
           Row(
             children: [
               Expanded(
-                child: AbsorbPointer(
-                  absorbing: !enableRecording,
-                  child: Opacity(
-                    opacity: enableRecording ? 1.0 : 0.5,
-                    child: CustomSearchBar(
-                      hintText: 'Record Orientation',
-                      suggestions: orientations,
-                      value: cmd.recordOrientation.isEmpty
-                          ? null
-                          : cmd.recordOrientation,
-                      onChanged: (val) =>
-                          notifier.update(cmd.copyWith(recordOrientation: val)),
-                      onClear: () =>
-                          notifier.update(cmd.copyWith(recordOrientation: '')),
-                      tooltip: 'Set the record orientation. The number represents the clockwise rotation in degrees (0, 90, 180, 270). Default is 0.',
-                    ),
-                  ),
+                child: CustomSearchBar(
+                  disabledReason: cmd.recordingOptionsBlocked,
+                  hintText: 'Record Orientation',
+                  suggestions: orientations,
+                  value: cmd.recordOrientation.isEmpty
+                      ? null
+                      : cmd.recordOrientation,
+                  onChanged: (val) =>
+                      notifier.update(cmd.copyWith(recordOrientation: val)),
+                  onClear: () =>
+                      notifier.update(cmd.copyWith(recordOrientation: '')),
+                  tooltip: 'Set the record orientation. The number represents the clockwise rotation in degrees (0, 90, 180, 270). Default is 0.',
                 ),
               ),
               const Spacer(flex: 2),

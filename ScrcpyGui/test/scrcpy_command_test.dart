@@ -19,8 +19,11 @@ void main() {
         '--audio-bit-rate=128K',
       );
       expect(
-        const ScrcpyCommand(recordOrientation: '180').toCliString(),
-        '--record-orientation=180',
+        const ScrcpyCommand(
+          outputFile: 'clip.mkv',
+          recordOrientation: '180',
+        ).toCliString(),
+        '--record-orientation=180 --record=clip.mkv',
       );
       expect(
         const ScrcpyCommand(keyboardMode: 'uhid').toCliString(),
@@ -67,8 +70,11 @@ void main() {
           '--video-source=camera --camera-facing=back',
         );
         expect(
-          const ScrcpyCommand(cameraHighSpeed: true).toCliString(),
-          '--video-source=camera --camera-high-speed',
+          const ScrcpyCommand(
+            cameraFps: '120',
+            cameraHighSpeed: true,
+          ).toCliString(),
+          '--video-source=camera --camera-fps=120 --camera-high-speed',
         );
       });
 
@@ -86,7 +92,7 @@ void main() {
       });
     });
 
-    group('--new-display forms (virtual_display.md)', () {
+    group('--new-display forms (virtual-display.md)', () {
       test('bare', () {
         expect(
           const ScrcpyCommand(newDisplay: true).toCliString(),
@@ -96,8 +102,10 @@ void main() {
 
       test('resolution only', () {
         expect(
-          const ScrcpyCommand(newDisplay: true, resolution: '1920x1080')
-              .toCliString(),
+          const ScrcpyCommand(
+            newDisplay: true,
+            resolution: '1920x1080',
+          ).toCliString(),
           '--new-display=1920x1080',
         );
       });
@@ -122,11 +130,47 @@ void main() {
 
       test('resolution/dpi ignored when newDisplay is off', () {
         expect(
-          const ScrcpyCommand(resolution: '1920x1080', dpi: '240')
-              .toCliString(),
+          const ScrcpyCommand(
+            resolution: '1920x1080',
+            dpi: '240',
+          ).toCliString(),
           '',
         );
       });
+
+      // scrcpy rejects -x without --new-display (cli.c), so it must not leak.
+      test('flex display only with newDisplay', () {
+        expect(
+          const ScrcpyCommand(
+            newDisplay: true,
+            flexDisplay: true,
+          ).toCliString(),
+          '--new-display --flex-display',
+        );
+        expect(const ScrcpyCommand(flexDisplay: true).toCliString(), '');
+      });
+    });
+
+    // Flag spellings from Official-docs v5.0.1 (video.md, window.md, device.md).
+    test('scrcpy v5 flags', () {
+      const cmd = ScrcpyCommand(
+        hwdec: 'disabled',
+        minSizeAlignment: '8',
+        renderFit: 'stretched',
+        noWindowAspectRatioLock: true,
+        keepActive: true,
+      );
+      final cli = cmd.toCliString().split(' ');
+      expect(
+        cli,
+        containsAll([
+          '--hwdec=disabled',
+          '--min-size-alignment=8',
+          '--render-fit=stretched',
+          '--no-window-aspect-ratio-lock',
+          '--keep-active',
+        ]),
+      );
     });
 
     group('--record extension handling', () {
@@ -139,16 +183,20 @@ void main() {
 
       test('format appends extension to file', () {
         expect(
-          const ScrcpyCommand(outputFile: 'capture', outputFormat: 'mkv')
-              .toCliString(),
+          const ScrcpyCommand(
+            outputFile: 'capture',
+            outputFormat: 'mkv',
+          ).toCliString(),
           '--record-format=mkv --record=capture.mkv',
         );
       });
 
       test('extension not duplicated when file already has it', () {
         expect(
-          const ScrcpyCommand(outputFile: 'capture.mkv', outputFormat: 'mkv')
-              .toCliString(),
+          const ScrcpyCommand(
+            outputFile: 'capture.mkv',
+            outputFormat: 'mkv',
+          ).toCliString(),
           '--record-format=mkv --record=capture.mkv',
         );
       });
@@ -192,6 +240,7 @@ void main() {
         resolution: '1920x1080',
         noVdDestroyContent: true,
         noVdSystemDecorations: true,
+        flexDisplay: true,
         dpi: '420',
         cameraId: '0',
         cameraSize: '1920x1080',
@@ -217,6 +266,11 @@ void main() {
         displayBuffer: '50',
         renderDriver: 'opengl',
         forceAdbForward: true,
+        hwdec: 'd3d11va',
+        minSizeAlignment: '16',
+        renderFit: 'unscaled',
+        noWindowAspectRatioLock: true,
+        keepActive: true,
         tcpipPort: '5555',
         selectTcpip: true,
         tunnelHost: '192.168.1.2',
@@ -237,6 +291,136 @@ void main() {
     test('empty JSON restores all defaults', () {
       final restored = ScrcpyCommand.fromJson(const {});
       expect(restored.toJson(), const ScrcpyCommand().toJson());
+    });
+  });
+
+  // A dependent option stays in state while its requirement is unmet, so the
+  // user does not lose it mid-edit, but it never reaches the command.
+  group('options with an unmet requirement are left out', () {
+    final unmet = <String, ScrcpyCommand>{
+      'vd flags without new display': const ScrcpyCommand(
+        noVdDestroyContent: true,
+        noVdSystemDecorations: true,
+        flexDisplay: true,
+      ),
+      'record format without a file': const ScrcpyCommand(
+        outputFormat: 'mp4',
+        recordOrientation: '90',
+      ),
+      'keyboard options in a half-typed mode': const ScrcpyCommand(
+        keyboardMode: 's',
+        preferText: true,
+        rawKeyEvents: true,
+        noKeyRepeat: true,
+      ),
+      'keyboard options with no control': const ScrcpyCommand(
+        noControl: true,
+        preferText: true,
+      ),
+      'no mouse hover with uhid': const ScrcpyCommand(
+        mouseMode: 'uhid',
+        noMouseHover: true,
+      ),
+      'high speed without camera fps': const ScrcpyCommand(
+        cameraHighSpeed: true,
+      ),
+      'audio dup with mic': const ScrcpyCommand(
+        audioSource: 'mic',
+        audioDup: true,
+      ),
+      'audio dup with no audio': const ScrcpyCommand(
+        noAudio: true,
+        audioDup: true,
+      ),
+      'v4l2 buffer without sink': const ScrcpyCommand(v4l2Buffer: '50'),
+    };
+    final base = <String, String>{
+      'keyboard options in a half-typed mode': '--keyboard=s',
+      'keyboard options with no control': '--no-control',
+      'no mouse hover with uhid': '--mouse=uhid',
+      'audio dup with mic': '--audio-source=mic',
+      'audio dup with no audio': '--no-audio',
+    };
+    unmet.forEach((name, cmd) {
+      test(name, () => expect(cmd.toCliString(), base[name] ?? ''));
+    });
+
+    test('the value comes back once the requirement is met', () {
+      const typing = ScrcpyCommand(keyboardMode: 's', preferText: true);
+      expect(
+        typing.copyWith(keyboardMode: 'sdk').toCliString(),
+        '--keyboard=sdk --prefer-text',
+      );
+    });
+  });
+
+  // The reason is what the greyed-out option's tooltip shows first, so each
+  // branch must name the option that unblocks it.
+  group('blocked reasons', () {
+    final cases = <String, (String?, String)>{
+      'vd options without new display': (
+        const ScrcpyCommand().virtualDisplayOptionsBlocked,
+        'New Display',
+      ),
+      'recording options without a file': (
+        const ScrcpyCommand().recordingOptionsBlocked,
+        'Enable Recording',
+      ),
+      'keyboard options with no control': (
+        const ScrcpyCommand(noControl: true).keyboardSdkOptionsBlocked,
+        'No Control',
+      ),
+      'keyboard options with uhid': (
+        const ScrcpyCommand(keyboardMode: 'uhid').keyboardSdkOptionsBlocked,
+        'Keyboard Mode sdk',
+      ),
+      'mouse hover with no control': (
+        const ScrcpyCommand(noControl: true).mouseSdkOptionsBlocked,
+        'No Control',
+      ),
+      'mouse hover with uhid': (
+        const ScrcpyCommand(mouseMode: 'uhid').mouseSdkOptionsBlocked,
+        'Mouse Mode sdk',
+      ),
+      'high speed without fps': (
+        const ScrcpyCommand().cameraHighSpeedBlocked,
+        'Camera FPS',
+      ),
+      'audio dup with no audio': (
+        const ScrcpyCommand(noAudio: true).audioDupBlocked,
+        'No Audio',
+      ),
+      'audio dup with mic': (
+        const ScrcpyCommand(audioSource: 'mic').audioDupBlocked,
+        'Audio Source playback',
+      ),
+      'v4l2 buffer without sink': (
+        const ScrcpyCommand().v4l2BufferBlocked,
+        'V4L2 Sink',
+      ),
+    };
+    cases.forEach((name, entry) {
+      test(name, () => expect(entry.$1, contains(entry.$2)));
+    });
+
+    test('no reason once the requirement is met', () {
+      const cmd = ScrcpyCommand(
+        newDisplay: true,
+        outputFile: 'clip.mkv',
+        keyboardMode: 'sdk',
+        cameraFps: '60',
+        audioSource: 'playback',
+        v4l2Sink: '/dev/video2',
+      );
+      expect([
+        cmd.virtualDisplayOptionsBlocked,
+        cmd.recordingOptionsBlocked,
+        cmd.keyboardSdkOptionsBlocked,
+        cmd.mouseSdkOptionsBlocked,
+        cmd.cameraHighSpeedBlocked,
+        cmd.audioDupBlocked,
+        cmd.v4l2BufferBlocked,
+      ], everyElement(isNull));
     });
   });
 }

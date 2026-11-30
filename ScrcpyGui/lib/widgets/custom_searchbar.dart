@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import '../theme/app_constants.dart';
 import '../theme/app_theme_colors.dart';
+import 'disabled_fade.dart';
 
 class CustomSearchBar extends StatefulWidget {
   final String hintText;
@@ -17,7 +18,11 @@ class CustomSearchBar extends StatefulWidget {
   /// Optional custom matcher. When provided, a suggestion is included if this
   /// returns true. Replaces the default `.contains(query)` check.
   final bool Function(String suggestion, String query)? suggestionMatcher;
-  final bool enabled;
+
+  /// Why the input is disabled; non-null greys it out and leads its tooltip.
+  final String? disabledReason;
+
+  bool get enabled => disabledReason == null;
   final String? tooltip;
 
   const CustomSearchBar({
@@ -30,7 +35,7 @@ class CustomSearchBar extends StatefulWidget {
     this.suggestions = const [],
     this.suggestionLeadingBuilder,
     this.suggestionMatcher,
-    this.enabled = true,
+    this.disabledReason,
     this.tooltip,
   });
 
@@ -195,7 +200,10 @@ class _CustomSearchBarState extends State<CustomSearchBar> {
                               Expanded(
                                 child: Text(
                                   item,
-                                  style: TextStyle(color: textColor, fontWeight: FontWeight.w500),
+                                  style: TextStyle(
+                                    color: textColor,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -213,82 +221,90 @@ class _CustomSearchBarState extends State<CustomSearchBar> {
       },
       child: CompositedTransformTarget(
         link: _layerLink,
-        child: GestureDetector(
-          onTap: () {
-            if (!widget.enabled) return;
-            if (_focusNode.hasFocus && !_overlayController.isShowing) {
-              _updateFilteredSuggestions();
-              if (_filteredSuggestions.isNotEmpty) _overlayController.show();
-            }
-          },
-          child: Container(
-            height: kRowHeight,
-            decoration: BoxDecoration(
-              color: widget.enabled
-                  ? context.appInputFill
-                  : context.appInputFill.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: textColor.withValues(alpha: 0.3)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: kRowHorizontalPadding,
-                    ),
-                    child: TextField(
-                      controller: _controller,
-                      focusNode: _focusNode,
-                      onChanged: _onTextChanged,
-                      enabled: widget.enabled,
-                      style: TextStyle(color: textColor, fontSize: kFontSize, fontWeight: FontWeight.w500),
-                      decoration: InputDecoration(
-                        hintText: widget.hintText,
-                        hintStyle: TextStyle(
-                          color: textColor.withValues(alpha: 0.6),
-                          fontSize: kLabelFontSize,
+        child: DisabledFade(
+          enabled: widget.enabled,
+          child: GestureDetector(
+            onTap: () {
+              if (_focusNode.hasFocus && !_overlayController.isShowing) {
+                _updateFilteredSuggestions();
+                if (_filteredSuggestions.isNotEmpty) _overlayController.show();
+              }
+            },
+            child: Container(
+              height: kRowHeight,
+              decoration: BoxDecoration(
+                color: context.appInputFill,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: textColor.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: kRowHorizontalPadding,
+                      ),
+                      child: TextField(
+                        controller: _controller,
+                        focusNode: _focusNode,
+                        onChanged: _onTextChanged,
+                        enabled: widget.enabled,
+                        style: TextStyle(
+                          color: textColor,
+                          fontSize: kFontSize,
                           fontWeight: FontWeight.w500,
                         ),
-                        // The container draws the border; suppress the
-                        // theme-level input borders too, border: alone isn't enough.
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        disabledBorder: InputBorder.none,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: kRowVerticalPadding / 2,
+                        decoration: InputDecoration(
+                          hintText: widget.hintText,
+                          hintStyle: TextStyle(
+                            color: textColor.withValues(alpha: 0.6),
+                            fontSize: kLabelFontSize,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          // The container draws the border; suppress the
+                          // theme-level input borders too, border: alone isn't enough.
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: kRowVerticalPadding / 2,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                if (widget.onReload != null)
-                  IconButton(
-                    icon: Icon(
-                      Icons.refresh,
-                      color: context.appPrimary,
-                      size: 20,
+                  if (widget.onReload != null)
+                    IconButton(
+                      icon: Icon(
+                        Icons.refresh,
+                        color: context.appPrimary,
+                        size: 20,
+                      ),
+                      onPressed: widget.enabled ? widget.onReload : null,
                     ),
-                    onPressed: widget.enabled ? widget.onReload : null,
-                  ),
-                if (widget.onClear != null)
-                  IconButton(
-                    icon: Icon(Icons.close, color: context.appPrimary, size: 20),
-                    onPressed: widget.enabled ? _onClear : null,
-                  ),
-              ],
+                  if (widget.onClear != null)
+                    IconButton(
+                      icon: Icon(
+                        Icons.close,
+                        color: context.appPrimary,
+                        size: 20,
+                      ),
+                      onPressed: widget.enabled ? _onClear : null,
+                    ),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
 
-    if (widget.tooltip != null) {
-      return Tooltip(message: widget.tooltip!, child: searchBar);
-    }
-
-    return searchBar;
+    return OptionTooltip(
+      message: widget.tooltip,
+      disabledReason: widget.disabledReason,
+      child: searchBar,
+    );
   }
 }

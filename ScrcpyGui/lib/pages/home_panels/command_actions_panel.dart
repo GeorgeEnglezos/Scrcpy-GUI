@@ -53,6 +53,9 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
       builder: (context, commandNotifier, _) {
         final command = commandNotifier.fullCommand;
         final displayCmd = commandNotifier.displayCommand;
+        final conflicts = commandNotifier.conflicts;
+        final canRun = conflicts.isEmpty;
+        const blockedTip = 'Fix the issues listed above first';
 
         return SurroundingPanel(
           icon: Icons.terminal,
@@ -68,9 +71,14 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                 command: command,
                 displayCommand: displayCmd,
                 showDelete: false,
+                downloadEnabled: canRun,
                 onDownload: () =>
                     CommandExecutor.generateScript(context, command),
               ),
+              if (!canRun) ...[
+                const SizedBox(height: 8),
+                _ConflictList(conflicts: conflicts),
+              ],
               const SizedBox(height: 12),
               Consumer<DeviceManagerService>(
                 builder: (context, deviceManager, _) {
@@ -142,15 +150,19 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                             ),
                           ),
                           IconButton(
-                            onPressed: () => CommandExecutor.executeCommand(
-                              context,
-                              command,
-                              source: 'CommandPanel/Run',
-                            ),
+                            onPressed: canRun
+                                ? () => CommandExecutor.executeCommand(
+                                      context,
+                                      command,
+                                      source: 'CommandPanel/Run',
+                                    )
+                                : null,
                             icon: const Icon(Icons.play_arrow, size: 22),
                             style: IconButton.styleFrom(
                               backgroundColor: AppColors.runGreen,
                               foregroundColor: Colors.white,
+                              disabledBackgroundColor: Colors.grey.shade300,
+                              disabledForegroundColor: Colors.grey.shade500,
                               padding: const EdgeInsets.all(12),
                               elevation: 2,
                               shadowColor:
@@ -159,15 +171,19 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                 borderRadius: BorderRadius.circular(8),
                               ),
                             ),
-                            tooltip: 'Run Command',
+                            tooltip: canRun ? 'Run Command' : blockedTip,
                           ),
                           IconButton(
-                            onPressed: widget.onFavorite ??
-                                () => _favoriteCommand(context, command),
+                            onPressed: canRun
+                                ? (widget.onFavorite ??
+                                    () => _favoriteCommand(context, command))
+                                : null,
                             icon: const Icon(Icons.favorite, size: 22),
                             style: IconButton.styleFrom(
                               backgroundColor: AppColors.favoriteRed,
                               foregroundColor: Colors.white,
+                              disabledBackgroundColor: Colors.grey.shade300,
+                              disabledForegroundColor: Colors.grey.shade500,
                               padding: const EdgeInsets.all(12),
                               elevation: 2,
                               shadowColor: AppColors.favoriteRed
@@ -176,7 +192,7 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                 borderRadius: BorderRadius.circular(8),
                               ),
                             ),
-                            tooltip: 'Add to Favorites',
+                            tooltip: canRun ? 'Add to Favorites' : blockedTip,
                           ),
                           Wrap(
                             spacing: 12,
@@ -524,6 +540,52 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
       message,
       type: success ? AppSnackBarType.success : AppSnackBarType.error,
       duration: const Duration(seconds: 2),
+    );
+  }
+}
+
+/// Options scrcpy would reject, shown under the command preview.
+class _ConflictList extends StatelessWidget {
+  final List<String> conflicts;
+
+  const _ConflictList({required this.conflicts});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.error.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.error.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final message in conflicts)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.error_outline,
+                      size: 16, color: AppColors.error),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      message,
+                      style: TextStyle(
+                        color: context.appTextPrimary,
+                        fontSize: kFontSize,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

@@ -99,6 +99,7 @@ class _AdvancedPanelState extends State<AdvancedPanel> {
               const SizedBox(width: 16),
               Expanded(
                 child: CustomTextField(
+                  disabledReason: cmd.v4l2BufferBlocked,
                   label: 'V4L2 Buffer (ms)',
                   value: cmd.v4l2Buffer,
                   onChanged: (val) =>

@@ -53,6 +53,9 @@ class CommandPanel extends StatelessWidget {
   /// Whether to show the delete button
   final bool showDelete;
 
+  /// False keeps the download button visible but disabled.
+  final bool downloadEnabled;
+
   /// Creates a command display panel.
   const CommandPanel({
     super.key,
@@ -63,6 +66,7 @@ class CommandPanel extends StatelessWidget {
     this.onDelete,
     this.onDownload,
     this.showDelete = true,
+    this.downloadEnabled = true,
   });
 
   @override
@@ -127,11 +131,13 @@ class CommandPanel extends StatelessWidget {
                   const SizedBox(width: 8),
                   IconButton(
                     icon: const Icon(Icons.download),
-                    tooltip: "Download BAT",
+                    tooltip: downloadEnabled
+                        ? "Download BAT"
+                        : "Fix the listed issues first",
                     iconSize: 20,
                     padding: const EdgeInsets.all(4),
                     constraints: const BoxConstraints(),
-                    onPressed: onDownload,
+                    onPressed: downloadEnabled ? onDownload : null,
                   ),
                 ],
                 if (showDelete && onDelete != null) ...[

@@ -4,6 +4,7 @@ import '../models/scrcpy_command.dart';
 import 'device_manager_service.dart';
 import 'settings_service.dart';
 import 'adb_service.dart';
+import 'command_rules.dart';
 
 /// Central state holder for the in-progress scrcpy command.
 ///
@@ -63,6 +64,10 @@ class CommandNotifier extends ChangeNotifier {
     _current = command;
     notifyListeners();
   }
+
+  /// Rules the current options break; Run, BAT and Favorite stay blocked
+  /// while this is not empty.
+  List<String> get conflicts => commandConflicts(_current);
 
   void reset() {
     _current = ScrcpyCommand.empty();

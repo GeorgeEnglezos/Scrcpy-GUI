@@ -18,6 +18,8 @@ class ScrcpyCommand {
   final bool printFps;
   final String timeLimit;
   final bool powerOffOnClose;
+  final String hwdec;
+  final String minSizeAlignment;
 
   // --- AudioOptions ---
   final String audioBitRate;
@@ -38,6 +40,7 @@ class ScrcpyCommand {
   final String resolution;
   final bool noVdDestroyContent;
   final bool noVdSystemDecorations;
+  final bool flexDisplay;
   final String dpi;
 
   // --- CameraOptions ---
@@ -69,6 +72,9 @@ class ScrcpyCommand {
   final String displayBuffer;
   final String renderDriver;
   final bool forceAdbForward;
+  final String renderFit;
+  final bool noWindowAspectRatioLock;
+  final bool keepActive;
 
   // --- NetworkConnectionOptions ---
   final String tcpipPort;
@@ -105,6 +111,8 @@ class ScrcpyCommand {
     this.printFps = false,
     this.timeLimit = '',
     this.powerOffOnClose = false,
+    this.hwdec = '',
+    this.minSizeAlignment = '',
     this.audioBitRate = '',
     this.audioBuffer = '',
     this.audioDup = false,
@@ -119,6 +127,7 @@ class ScrcpyCommand {
     this.resolution = '',
     this.noVdDestroyContent = false,
     this.noVdSystemDecorations = false,
+    this.flexDisplay = false,
     this.dpi = '',
     this.cameraId = '',
     this.cameraSize = '',
@@ -144,6 +153,9 @@ class ScrcpyCommand {
     this.displayBuffer = '',
     this.renderDriver = '',
     this.forceAdbForward = false,
+    this.renderFit = '',
+    this.noWindowAspectRatioLock = false,
+    this.keepActive = false,
     this.tcpipPort = '',
     this.selectTcpip = false,
     this.tunnelHost = '',
@@ -177,6 +189,8 @@ class ScrcpyCommand {
     bool? printFps,
     String? timeLimit,
     bool? powerOffOnClose,
+    String? hwdec,
+    String? minSizeAlignment,
     String? audioBitRate,
     String? audioBuffer,
     bool? audioDup,
@@ -191,6 +205,7 @@ class ScrcpyCommand {
     String? resolution,
     bool? noVdDestroyContent,
     bool? noVdSystemDecorations,
+    bool? flexDisplay,
     String? dpi,
     String? cameraId,
     String? cameraSize,
@@ -216,6 +231,9 @@ class ScrcpyCommand {
     String? displayBuffer,
     String? renderDriver,
     bool? forceAdbForward,
+    String? renderFit,
+    bool? noWindowAspectRatioLock,
+    bool? keepActive,
     String? tcpipPort,
     bool? selectTcpip,
     String? tunnelHost,
@@ -234,7 +252,8 @@ class ScrcpyCommand {
       crop: crop ?? this.crop,
       extraParameters: extraParameters ?? this.extraParameters,
       videoOrientation: videoOrientation ?? this.videoOrientation,
-      videoCodecEncoderPair: videoCodecEncoderPair ?? this.videoCodecEncoderPair,
+      videoCodecEncoderPair:
+          videoCodecEncoderPair ?? this.videoCodecEncoderPair,
       stayAwake: stayAwake ?? this.stayAwake,
       windowBorderless: windowBorderless ?? this.windowBorderless,
       windowAlwaysOnTop: windowAlwaysOnTop ?? this.windowAlwaysOnTop,
@@ -246,12 +265,15 @@ class ScrcpyCommand {
       printFps: printFps ?? this.printFps,
       timeLimit: timeLimit ?? this.timeLimit,
       powerOffOnClose: powerOffOnClose ?? this.powerOffOnClose,
+      hwdec: hwdec ?? this.hwdec,
+      minSizeAlignment: minSizeAlignment ?? this.minSizeAlignment,
       audioBitRate: audioBitRate ?? this.audioBitRate,
       audioBuffer: audioBuffer ?? this.audioBuffer,
       audioDup: audioDup ?? this.audioDup,
       noAudio: noAudio ?? this.noAudio,
       audioCodecOptions: audioCodecOptions ?? this.audioCodecOptions,
-      audioCodecEncoderPair: audioCodecEncoderPair ?? this.audioCodecEncoderPair,
+      audioCodecEncoderPair:
+          audioCodecEncoderPair ?? this.audioCodecEncoderPair,
       audioSource: audioSource ?? this.audioSource,
       outputFormat: outputFormat ?? this.outputFormat,
       outputFile: outputFile ?? this.outputFile,
@@ -259,7 +281,9 @@ class ScrcpyCommand {
       newDisplay: newDisplay ?? this.newDisplay,
       resolution: resolution ?? this.resolution,
       noVdDestroyContent: noVdDestroyContent ?? this.noVdDestroyContent,
-      noVdSystemDecorations: noVdSystemDecorations ?? this.noVdSystemDecorations,
+      noVdSystemDecorations:
+          noVdSystemDecorations ?? this.noVdSystemDecorations,
+      flexDisplay: flexDisplay ?? this.flexDisplay,
       dpi: dpi ?? this.dpi,
       cameraId: cameraId ?? this.cameraId,
       cameraSize: cameraSize ?? this.cameraSize,
@@ -285,6 +309,10 @@ class ScrcpyCommand {
       displayBuffer: displayBuffer ?? this.displayBuffer,
       renderDriver: renderDriver ?? this.renderDriver,
       forceAdbForward: forceAdbForward ?? this.forceAdbForward,
+      renderFit: renderFit ?? this.renderFit,
+      noWindowAspectRatioLock:
+          noWindowAspectRatioLock ?? this.noWindowAspectRatioLock,
+      keepActive: keepActive ?? this.keepActive,
       tcpipPort: tcpipPort ?? this.tcpipPort,
       selectTcpip: selectTcpip ?? this.selectTcpip,
       tunnelHost: tunnelHost ?? this.tunnelHost,
@@ -318,6 +346,8 @@ class ScrcpyCommand {
       'printFps': printFps,
       'timeLimit': timeLimit,
       'powerOffOnClose': powerOffOnClose,
+      'hwdec': hwdec,
+      'minSizeAlignment': minSizeAlignment,
       'audioBitRate': audioBitRate,
       'audioBuffer': audioBuffer,
       'audioDup': audioDup,
@@ -332,6 +362,7 @@ class ScrcpyCommand {
       'resolution': resolution,
       'noVdDestroyContent': noVdDestroyContent,
       'noVdSystemDecorations': noVdSystemDecorations,
+      'flexDisplay': flexDisplay,
       'dpi': dpi,
       'cameraId': cameraId,
       'cameraSize': cameraSize,
@@ -357,6 +388,9 @@ class ScrcpyCommand {
       'displayBuffer': displayBuffer,
       'renderDriver': renderDriver,
       'forceAdbForward': forceAdbForward,
+      'renderFit': renderFit,
+      'noWindowAspectRatioLock': noWindowAspectRatioLock,
+      'keepActive': keepActive,
       'tcpipPort': tcpipPort,
       'selectTcpip': selectTcpip,
       'tunnelHost': tunnelHost,
@@ -390,6 +424,8 @@ class ScrcpyCommand {
       printFps: json['printFps'] as bool? ?? false,
       timeLimit: json['timeLimit'] as String? ?? '',
       powerOffOnClose: json['powerOffOnClose'] as bool? ?? false,
+      hwdec: json['hwdec'] as String? ?? '',
+      minSizeAlignment: json['minSizeAlignment'] as String? ?? '',
       audioBitRate: json['audioBitRate'] as String? ?? '',
       audioBuffer: json['audioBuffer'] as String? ?? '',
       audioDup: json['audioDup'] as bool? ?? false,
@@ -404,6 +440,7 @@ class ScrcpyCommand {
       resolution: json['resolution'] as String? ?? '',
       noVdDestroyContent: json['noVdDestroyContent'] as bool? ?? false,
       noVdSystemDecorations: json['noVdSystemDecorations'] as bool? ?? false,
+      flexDisplay: json['flexDisplay'] as bool? ?? false,
       dpi: json['dpi'] as String? ?? '',
       cameraId: json['cameraId'] as String? ?? '',
       cameraSize: json['cameraSize'] as String? ?? '',
@@ -429,6 +466,10 @@ class ScrcpyCommand {
       displayBuffer: json['displayBuffer'] as String? ?? '',
       renderDriver: json['renderDriver'] as String? ?? '',
       forceAdbForward: json['forceAdbForward'] as bool? ?? false,
+      renderFit: json['renderFit'] as String? ?? '',
+      noWindowAspectRatioLock:
+          json['noWindowAspectRatioLock'] as bool? ?? false,
+      keepActive: json['keepActive'] as bool? ?? false,
       tcpipPort: json['tcpipPort'] as String? ?? '',
       selectTcpip: json['selectTcpip'] as bool? ?? false,
       tunnelHost: json['tunnelHost'] as String? ?? '',
@@ -443,6 +484,63 @@ class ScrcpyCommand {
   }
 
   /// Generates the flag portion of the scrcpy command.
+  // Same-panel requirements scrcpy enforces (app/src/cli.c, v5.0.1). Each
+  // `...Blocked` getter is null while its options apply, or the reason they
+  // don't, which the panel shows first in the option's tooltip. A blocked
+  // option is greyed out and left out of toCliString, so its value survives
+  // until it applies again.
+
+  /// Any camera field set means the video source is the camera.
+  bool get hasCameraOption =>
+      cameraId.isNotEmpty ||
+      cameraSize.isNotEmpty ||
+      cameraFacing.isNotEmpty ||
+      cameraFps.isNotEmpty ||
+      cameraAr.isNotEmpty;
+
+  /// Resolution, DPI, Flex Display and the VD flags need `--new-display`.
+  String? get virtualDisplayOptionsBlocked =>
+      newDisplay ? null : 'Needs New Display to be enabled.';
+
+  /// File name, format and orientation need `--record`.
+  String? get recordingOptionsBlocked =>
+      outputFile.isNotEmpty ? null : 'Needs Enable Recording to be enabled.';
+
+  /// Prefer Text, Raw Key Events and No Key Repeat need the sdk keyboard; an
+  /// empty mode resolves to sdk only while control is on.
+  String? get keyboardSdkOptionsBlocked => noControl
+      ? 'Cannot be enabled while No Control is enabled.'
+      : keyboardMode.isEmpty || keyboardMode == 'sdk'
+      ? null
+      : 'Needs Keyboard Mode sdk (or no mode set).';
+
+  /// No Mouse Hover needs the sdk mouse, resolved like the keyboard.
+  String? get mouseSdkOptionsBlocked => noControl
+      ? 'Cannot be enabled while No Control is enabled.'
+      : mouseMode.isEmpty || mouseMode == 'sdk'
+      ? null
+      : 'Needs Mouse Mode sdk (or no mode set).';
+
+  String? get cameraHighSpeedBlocked =>
+      cameraFps.isNotEmpty ? null : 'Needs Camera FPS to be set.';
+
+  /// An empty audio source switches to playback when Audio Dup is set.
+  String? get audioDupBlocked => noAudio
+      ? 'Cannot be enabled while No Audio is enabled.'
+      : audioSource.isEmpty || audioSource == 'playback'
+      ? null
+      : 'Needs Audio Source playback (or no source set).';
+
+  String? get v4l2BufferBlocked =>
+      v4l2Sink.isNotEmpty ? null : 'Needs V4L2 Sink to be set.';
+
+  bool get recordingOptionsAvailable => recordingOptionsBlocked == null;
+  bool get keyboardSdkOptionsAvailable => keyboardSdkOptionsBlocked == null;
+  bool get mouseSdkOptionsAvailable => mouseSdkOptionsBlocked == null;
+  bool get cameraHighSpeedAvailable => cameraHighSpeedBlocked == null;
+  bool get audioDupAvailable => audioDupBlocked == null;
+  bool get v4l2BufferAvailable => v4l2BufferBlocked == null;
+
   /// Window title and serial are NOT included; CommandNotifier.fullCommand handles those.
   String toCliString() {
     final parts = <String>[];
@@ -452,7 +550,9 @@ class ScrcpyCommand {
     if (fullscreen) parts.add('--fullscreen');
     if (turnScreenOff) parts.add('--turn-screen-off');
     if (crop.isNotEmpty) parts.add('--crop=$crop');
-    if (videoOrientation.isNotEmpty) parts.add('--capture-orientation=$videoOrientation');
+    if (videoOrientation.isNotEmpty) {
+      parts.add('--capture-orientation=$videoOrientation');
+    }
     if (stayAwake) parts.add('--stay-awake');
     if (videoBitRate.isNotEmpty) parts.add('--video-bit-rate=$videoBitRate');
     if (maxFps.isNotEmpty) parts.add('--max-fps=$maxFps');
@@ -463,6 +563,10 @@ class ScrcpyCommand {
     if (printFps) parts.add('--print-fps');
     if (timeLimit.isNotEmpty) parts.add('--time-limit=$timeLimit');
     if (powerOffOnClose) parts.add('--power-off-on-close');
+    if (hwdec.isNotEmpty) parts.add('--hwdec=$hwdec');
+    if (minSizeAlignment.isNotEmpty) {
+      parts.add('--min-size-alignment=$minSizeAlignment');
+    }
     if (extraParameters.isNotEmpty) parts.add(extraParameters);
     if (disableScreensaver) parts.add('--disable-screensaver');
 
@@ -471,14 +575,18 @@ class ScrcpyCommand {
     if (audioBuffer.isNotEmpty) parts.add('--audio-buffer=$audioBuffer');
     if (audioSource.isNotEmpty) parts.add('--audio-source=$audioSource');
     if (audioCodecEncoderPair.isNotEmpty) parts.add(audioCodecEncoderPair);
-    if (audioCodecOptions.isNotEmpty) parts.add('--audio-codec-options=$audioCodecOptions');
-    if (audioDup) parts.add('--audio-dup');
+    if (audioCodecOptions.isNotEmpty) {
+      parts.add('--audio-codec-options=$audioCodecOptions');
+    }
+    if (audioDup && audioDupAvailable) parts.add('--audio-dup');
     if (noAudio) parts.add('--no-audio');
 
     // ScreenRecordingOptions
-    if (recordOrientation.isNotEmpty) parts.add('--record-orientation=$recordOrientation');
-    if (outputFormat.isNotEmpty) parts.add('--record-format=$outputFormat');
-    if (outputFile.isNotEmpty) {
+    if (recordingOptionsAvailable) {
+      if (recordOrientation.isNotEmpty) {
+        parts.add('--record-orientation=$recordOrientation');
+      }
+      if (outputFormat.isNotEmpty) parts.add('--record-format=$outputFormat');
       final ext = outputFormat.isNotEmpty ? '.$outputFormat' : '';
       final alreadyHasExt = ext.isNotEmpty && outputFile.endsWith(ext);
       parts.add('--record=$outputFile${alreadyHasExt ? '' : ext}');
@@ -494,17 +602,12 @@ class ScrcpyCommand {
         buf.write('=/$dpi');
       }
       parts.add(buf.toString());
+      if (flexDisplay) parts.add('--flex-display');
+      if (noVdDestroyContent) parts.add('--no-vd-destroy-content');
+      if (noVdSystemDecorations) parts.add('--no-vd-system-decorations');
     }
-    if (noVdDestroyContent) parts.add('--no-vd-destroy-content');
-    if (noVdSystemDecorations) parts.add('--no-vd-system-decorations');
 
     // CameraOptions: only emits --video-source=camera when at least one field is set
-    final hasCameraOption = cameraId.isNotEmpty ||
-        cameraSize.isNotEmpty ||
-        cameraFacing.isNotEmpty ||
-        cameraFps.isNotEmpty ||
-        cameraAr.isNotEmpty ||
-        cameraHighSpeed;
     if (hasCameraOption) {
       parts.add('--video-source=camera');
       if (cameraId.isNotEmpty) parts.add('--camera-id=$cameraId');
@@ -512,18 +615,22 @@ class ScrcpyCommand {
       if (cameraFacing.isNotEmpty) parts.add('--camera-facing=$cameraFacing');
       if (cameraFps.isNotEmpty) parts.add('--camera-fps=$cameraFps');
       if (cameraAr.isNotEmpty) parts.add('--camera-ar=$cameraAr');
-      if (cameraHighSpeed) parts.add('--camera-high-speed');
+      if (cameraHighSpeed && cameraHighSpeedAvailable) {
+        parts.add('--camera-high-speed');
+      }
     }
 
     // InputControlOptions
     if (keyboardMode.isNotEmpty) parts.add('--keyboard=$keyboardMode');
     if (mouseMode.isNotEmpty) parts.add('--mouse=$mouseMode');
     if (noControl) parts.add('--no-control');
-    if (noMouseHover) parts.add('--no-mouse-hover');
+    if (noMouseHover && mouseSdkOptionsAvailable) parts.add('--no-mouse-hover');
     if (legacyPaste) parts.add('--legacy-paste');
-    if (noKeyRepeat) parts.add('--no-key-repeat');
-    if (rawKeyEvents) parts.add('--raw-key-events');
-    if (preferText) parts.add('--prefer-text');
+    if (keyboardSdkOptionsAvailable) {
+      if (noKeyRepeat) parts.add('--no-key-repeat');
+      if (rawKeyEvents) parts.add('--raw-key-events');
+      if (preferText) parts.add('--prefer-text');
+    }
     if (mouseBind.isNotEmpty) parts.add('--mouse-bind=$mouseBind');
 
     // DisplayWindowOptions
@@ -536,6 +643,9 @@ class ScrcpyCommand {
     if (displayBuffer.isNotEmpty) parts.add('--video-buffer=$displayBuffer');
     if (renderDriver.isNotEmpty) parts.add('--render-driver=$renderDriver');
     if (forceAdbForward) parts.add('--force-adb-forward');
+    if (renderFit.isNotEmpty) parts.add('--render-fit=$renderFit');
+    if (noWindowAspectRatioLock) parts.add('--no-window-aspect-ratio-lock');
+    if (keepActive) parts.add('--keep-active');
 
     // NetworkConnectionOptions
     if (tcpipPort.isNotEmpty) parts.add('--tcpip=$tcpipPort');
@@ -548,7 +658,9 @@ class ScrcpyCommand {
     if (noCleanup) parts.add('--no-cleanup');
     if (noDownsizeOnError) parts.add('--no-downsize-on-error');
     if (v4l2Sink.isNotEmpty) parts.add('--v4l2-sink=$v4l2Sink');
-    if (v4l2Buffer.isNotEmpty) parts.add('--v4l2-buffer=$v4l2Buffer');
+    if (v4l2Buffer.isNotEmpty && v4l2BufferAvailable) {
+      parts.add('--v4l2-buffer=$v4l2Buffer');
+    }
 
     // OtgModeOptions
     if (otg) parts.add('--otg');

@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 import '../theme/app_constants.dart';
 import '../theme/app_theme_colors.dart';
+import 'disabled_fade.dart';
 
 /// A customized text input field with consistent styling and behavior.
 ///
@@ -34,6 +35,11 @@ class CustomTextField extends StatefulWidget {
   /// Optional tooltip message displayed on hover
   final String? tooltip;
 
+  /// Why the input is disabled; non-null greys it out and leads its tooltip.
+  final String? disabledReason;
+
+  bool get enabled => disabledReason == null;
+
   /// Creates a custom text field.
   ///
   /// The [label] and [onChanged] parameters are required.
@@ -44,6 +50,7 @@ class CustomTextField extends StatefulWidget {
     this.value,
     required this.onChanged,
     this.tooltip,
+    this.disabledReason,
   });
 
   @override
@@ -76,35 +83,46 @@ class _CustomTextFieldState extends State<CustomTextField> {
   @override
   Widget build(BuildContext context) {
     final textColor = context.appTextSecondary;
-    final textField = SizedBox(
-      height: kRowHeight,
-      child: TextField(
-        controller: _controller,
-        onChanged: widget.onChanged,
-        style: TextStyle(color: textColor, fontSize: kFontSize, fontWeight: FontWeight.w500),
-        decoration: InputDecoration(
-          filled: true,
-          fillColor: context.appInputFill,
-          labelText: widget.label,
-          floatingLabelBehavior: FloatingLabelBehavior.auto,
-          labelStyle: TextStyle(color: textColor, fontSize: kLabelFontSize, fontWeight: FontWeight.w500),
-          floatingLabelStyle: TextStyle(
-            color: context.appPrimary,
-            fontSize: kLabelFontSize - 1,
+    final textField = DisabledFade(
+      enabled: widget.enabled,
+      child: SizedBox(
+        height: kRowHeight,
+        child: TextField(
+          controller: _controller,
+          onChanged: widget.onChanged,
+          style: TextStyle(
+            color: textColor,
+            fontSize: kFontSize,
             fontWeight: FontWeight.w500,
           ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: kRowHorizontalPadding,
-            vertical: kRowVerticalPadding / 2,
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: context.appInputFill,
+            labelText: widget.label,
+            floatingLabelBehavior: FloatingLabelBehavior.auto,
+            labelStyle: TextStyle(
+              color: textColor,
+              fontSize: kLabelFontSize,
+              fontWeight: FontWeight.w500,
+            ),
+            floatingLabelStyle: TextStyle(
+              color: context.appPrimary,
+              fontSize: kLabelFontSize - 1,
+              fontWeight: FontWeight.w500,
+            ),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: kRowHorizontalPadding,
+              vertical: kRowVerticalPadding / 2,
+            ),
           ),
         ),
       ),
     );
 
-    if (widget.tooltip != null) {
-      return Tooltip(message: widget.tooltip!, child: textField);
-    }
-
-    return textField;
+    return OptionTooltip(
+      message: widget.tooltip,
+      disabledReason: widget.disabledReason,
+      child: textField,
+    );
   }
 }

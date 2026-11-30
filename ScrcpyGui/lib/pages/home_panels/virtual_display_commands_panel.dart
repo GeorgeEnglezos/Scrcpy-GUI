@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/scrcpy_command.dart';
 import '../../services/command_notifier.dart';
 import '../../widgets/custom_checkbox.dart';
 import '../../widgets/custom_searchbar.dart';
@@ -28,6 +29,16 @@ class _VirtualDisplayCommandsPanelState
     '1024x768',
   ];
 
+  /// New Display off, with every option that depends on it reset.
+  ScrcpyCommand _cleared(ScrcpyCommand cmd) => cmd.copyWith(
+        newDisplay: false,
+        resolution: '',
+        dpi: '',
+        noVdDestroyContent: false,
+        noVdSystemDecorations: false,
+        flexDisplay: false,
+      );
+
   @override
   Widget build(BuildContext context) {
     final notifier = Provider.of<CommandNotifier>(context);
@@ -39,13 +50,7 @@ class _VirtualDisplayCommandsPanelState
       panelType: 'Virtual Display',
       showButton: true,
       onSaveDefaultPressed: () => notifier.saveDefault(),
-      onClearPressed: () => notifier.update(cmd.copyWith(
-        newDisplay: false,
-        resolution: '',
-        dpi: '',
-        noVdDestroyContent: false,
-        noVdSystemDecorations: false,
-      )),
+      onClearPressed: () => notifier.update(_cleared(cmd)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -57,60 +62,40 @@ class _VirtualDisplayCommandsPanelState
                 child: CustomCheckbox(
                   label: 'New Display',
                   value: cmd.newDisplay,
-                  onChanged: (val) {
-                    if (val) {
-                      notifier.update(cmd.copyWith(
-                        newDisplay: true,
-                        resolution: cmd.resolution.isEmpty
-                            ? resolutionOptions.first
-                            : cmd.resolution,
-                      ));
-                    } else {
-                      notifier.update(cmd.copyWith(
-                        newDisplay: false,
-                        resolution: '',
-                        dpi: '',
-                        noVdDestroyContent: false,
-                        noVdSystemDecorations: false,
-                      ));
-                    }
-                  },
+                  onChanged: (val) => notifier.update(val
+                      ? cmd.copyWith(
+                          newDisplay: true,
+                          resolution: cmd.resolution.isEmpty
+                              ? resolutionOptions.first
+                              : cmd.resolution,
+                        )
+                      : _cleared(cmd)),
                   tooltip: 'Create a new display with the specified resolution and density. If not provided, they default to the main display dimensions and DPI.',
                 ),
               ),
               const SizedBox(width: 16),
               Expanded(
-                child: AbsorbPointer(
-                  absorbing: !cmd.newDisplay,
-                  child: Opacity(
-                    opacity: cmd.newDisplay ? 1.0 : 0.5,
-                    child: CustomSearchBar(
-                      hintText: 'Resolution',
-                      suggestions: resolutionOptions,
-                      value: cmd.resolution,
-                      onChanged: (val) =>
-                          notifier.update(cmd.copyWith(resolution: val)),
-                      onClear: () =>
-                          notifier.update(cmd.copyWith(resolution: '')),
-                      tooltip: 'Set the resolution for the new display (e.g., 1920x1080). Defaults to the main display dimensions.',
-                    ),
-                  ),
+                child: CustomSearchBar(
+                  disabledReason: cmd.virtualDisplayOptionsBlocked,
+                  hintText: 'Resolution',
+                  suggestions: resolutionOptions,
+                  value: cmd.resolution,
+                  onChanged: (val) =>
+                      notifier.update(cmd.copyWith(resolution: val)),
+                  onClear: () =>
+                      notifier.update(cmd.copyWith(resolution: '')),
+                  tooltip: 'Set the resolution for the new display (e.g., 1920x1080). Defaults to the main display dimensions.',
                 ),
               ),
               const SizedBox(width: 16),
               Expanded(
-                child: AbsorbPointer(
-                  absorbing: !cmd.newDisplay,
-                  child: Opacity(
-                    opacity: cmd.newDisplay ? 1.0 : 0.5,
-                    child: CustomCheckbox(
-                      label: "Don't Destroy Content",
-                      value: cmd.noVdDestroyContent,
-                      onChanged: (val) =>
-                          notifier.update(cmd.copyWith(noVdDestroyContent: val)),
-                      tooltip: 'Disable virtual display "destroy content on removal" flag. With this option, when the virtual display is closed, the running apps are moved to the main display rather than being destroyed.',
-                    ),
-                  ),
+                child: CustomCheckbox(
+                  disabledReason: cmd.virtualDisplayOptionsBlocked,
+                  label: "Don't Destroy Content",
+                  value: cmd.noVdDestroyContent,
+                  onChanged: (val) =>
+                      notifier.update(cmd.copyWith(noVdDestroyContent: val)),
+                  tooltip: 'Disable virtual display "destroy content on removal" flag. With this option, when the virtual display is closed, the running apps are moved to the main display rather than being destroyed.',
                 ),
               ),
             ],
@@ -121,34 +106,35 @@ class _VirtualDisplayCommandsPanelState
           Row(
             children: [
               Expanded(
-                child: AbsorbPointer(
-                  absorbing: !cmd.newDisplay,
-                  child: Opacity(
-                    opacity: cmd.newDisplay ? 1.0 : 0.5,
-                    child: CustomCheckbox(
-                      label: 'No Display Decorations',
-                      value: cmd.noVdSystemDecorations,
-                      onChanged: (val) => notifier
-                          .update(cmd.copyWith(noVdSystemDecorations: val)),
-                      tooltip: 'Disable virtual display system decorations flag.',
-                    ),
-                  ),
+                child: CustomCheckbox(
+                  disabledReason: cmd.virtualDisplayOptionsBlocked,
+                  label: 'No Display Decorations',
+                  value: cmd.noVdSystemDecorations,
+                  onChanged: (val) => notifier
+                      .update(cmd.copyWith(noVdSystemDecorations: val)),
+                  tooltip: 'Disable virtual display system decorations flag.',
                 ),
               ),
               const SizedBox(width: 16),
               Expanded(
-                child: AbsorbPointer(
-                  absorbing: !cmd.newDisplay,
-                  child: Opacity(
-                    opacity: cmd.newDisplay ? 1.0 : 0.5,
-                    child: CustomTextField(
-                      label: 'Dots Per Inch (DPI)',
-                      value: cmd.dpi,
-                      onChanged: (val) =>
-                          notifier.update(cmd.copyWith(dpi: val)),
-                      tooltip: 'Set the DPI for the new display. Defaults to the main display DPI.',
-                    ),
-                  ),
+                child: CustomTextField(
+                  disabledReason: cmd.virtualDisplayOptionsBlocked,
+                  label: 'Dots Per Inch (DPI)',
+                  value: cmd.dpi,
+                  onChanged: (val) =>
+                      notifier.update(cmd.copyWith(dpi: val)),
+                  tooltip: 'Set the DPI for the new display. Defaults to the main display DPI.',
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: CustomCheckbox(
+                  disabledReason: cmd.virtualDisplayOptionsBlocked,
+                  label: 'Flex Display',
+                  value: cmd.flexDisplay,
+                  onChanged: (val) =>
+                      notifier.update(cmd.copyWith(flexDisplay: val)),
+                  tooltip: 'Continuously resize the virtual display to match the window size.',
                 ),
               ),
             ],

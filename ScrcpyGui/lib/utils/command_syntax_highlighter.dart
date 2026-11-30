@@ -120,7 +120,8 @@ class CommandSyntaxHighlighter {
     // Virtual Display flags (Blue)
     if (part.startsWith("--new-display") ||
         part.startsWith("--no-vd-destroy-content") ||
-        part.startsWith("--no-vd-system-decorations")) {
+        part.startsWith("--no-vd-system-decorations") ||
+        part.startsWith("--flex-display")) {
       return AppColors.virtualDisplayPrimary;
     }
 
@@ -139,7 +140,9 @@ class CommandSyntaxHighlighter {
         part.startsWith("--max-fps") ||
         part.startsWith("--max-size") ||
         part.startsWith("--video-codec") ||
-        part.startsWith("--video-encoder")) {
+        part.startsWith("--video-encoder") ||
+        part.startsWith("--hwdec") ||
+        part.startsWith("--min-size-alignment")) {
       return AppColors.generalPrimary;
     }
 
