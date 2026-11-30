@@ -7,6 +7,7 @@ import '../theme/app_theme_colors.dart';
 import '../services/settings_service.dart';
 import '../widgets/page_header.dart';
 import '../widgets/surrounding_panel.dart';
+import '../theme/app_constants.dart';
 
 class ShortcutsPage extends StatelessWidget {
   const ShortcutsPage({super.key});
@@ -274,7 +275,7 @@ class ShortcutsPage extends StatelessWidget {
     bool isWide,
   ) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
         color: isEven
             ? context.appHover.withValues(
@@ -297,7 +298,7 @@ class ShortcutsPage extends StatelessWidget {
                 ),
               ),
               if (shortcut.tooltip != null) ...[
-                const SizedBox(width: 6),
+                const SizedBox(width: 8),
                 Tooltip(
                   message: shortcut.tooltip!,
                   child: Icon(
@@ -325,7 +326,7 @@ class ShortcutsPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               label,
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               _buildCombos(shortcut.combos, context),
             ],
           );
@@ -336,7 +337,7 @@ class ShortcutsPage extends StatelessWidget {
 
   Widget _buildCombos(List<String> combos, BuildContext context) {
     return Wrap(
-      spacing: 6,
+      spacing: 8,
       runSpacing: 4,
       alignment: WrapAlignment.start,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -346,7 +347,7 @@ class ShortcutsPage extends StatelessWidget {
             Text(
               'or',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 color: context.appTextSecondary,
                 fontStyle: FontStyle.italic,
               ),
@@ -400,28 +401,23 @@ class ShortcutsPage extends StatelessWidget {
   Widget _buildKeyChip(String key, BuildContext context) {
     final bool isMod = key == 'MOD';
     final bool isModifier = key == 'Shift' || key == 'Ctrl' || key == 'Alt';
-    final bool isDark = context.isDarkTheme;
 
     final Color bgColor;
     final Color borderColor;
     final Color textColor;
-    final Color shadowColor;
 
     if (isMod) {
       bgColor = context.appPrimary.withValues(alpha: 0.25);
       borderColor = context.appPrimary.withValues(alpha: 0.7);
       textColor = context.appPrimary;
-      shadowColor = context.appPrimary.withValues(alpha: isDark ? 0.25 : 0.15);
     } else if (isModifier) {
       bgColor = context.appPrimary.withValues(alpha: 0.1);
       borderColor = context.appPrimary.withValues(alpha: 0.4);
       textColor = context.appPrimary;
-      shadowColor = context.appPrimary.withValues(alpha: isDark ? 0.15 : 0.1);
     } else {
       bgColor = context.appSurface;
       borderColor = context.appDivider;
       textColor = context.appTextPrimary;
-      shadowColor = context.appDivider.withValues(alpha: isDark ? 0.25 : 0.3);
     }
 
     return Container(
@@ -430,21 +426,13 @@ class ShortcutsPage extends StatelessWidget {
         color: bgColor,
         borderRadius: BorderRadius.circular(5),
         border: Border.all(color: borderColor, width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: shadowColor,
-            offset: const Offset(0, 2),
-            blurRadius: 0,
-          ),
-        ],
       ),
       child: Text(
         key,
-        style: TextStyle(
+        style: kMonoStyle.copyWith(
           fontSize: 12,
           fontWeight: FontWeight.w600,
           color: textColor,
-          fontFamily: 'monospace',
         ),
       ),
     );

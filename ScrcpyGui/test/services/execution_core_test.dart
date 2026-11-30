@@ -1,14 +1,137 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:scrcpy_gui_prod/models/settings_model.dart';
 import 'package:scrcpy_gui_prod/services/settings_service.dart';
 import 'package:scrcpy_gui_prod/services/adb_service.dart';
+import 'package:scrcpy_gui_prod/services/scrcpy_process_service.dart';
 import 'package:scrcpy_gui_prod/services/shell_runner.dart';
 import 'package:scrcpy_gui_prod/utils/command_executor.dart';
 
+import '../helpers/themed_app.dart';
+
 void main() {
+  // Inline run (Open CMD windows off). Regression for the owner's report: a
+  // run that succeeded and printed nothing showed "Failed to run command".
+  // Success is the exit code, never whether there was output. Harmless
+  // shell commands stand in for scrcpy.
+  group('CommandExecutor.executeCommand inline run', () {
+    late BuildContext ctx;
+
+    Future<void> pumpHost(WidgetTester tester) {
+      return tester.pumpWidget(
+        themedApp(
+          Scaffold(
+            body: Builder(builder: (c) {
+              ctx = c;
+              return const SizedBox();
+            }),
+          ),
+        ),
+      );
+    }
+
+    Future<void> runAndWait(WidgetTester tester, String command) async {
+      await tester.runAsync(() async {
+        CommandExecutor.lastExitReport = null;
+        await CommandExecutor.executeCommand(ctx, command);
+        // The exit is reported in the background; wait for that report.
+        await CommandExecutor.lastExitReport
+            ?.timeout(const Duration(seconds: 20));
+      });
+      await tester.pump();
+    }
+
+    tearDown(() => ScrcpyProcessService.lastUserKill = null);
+
+    testWidgets('silent success shows Started and no failure',
+        (tester) async {
+      await pumpHost(tester);
+      await runAndWait(tester, Platform.isWindows ? 'exit /b 0' : 'true');
+
+      expect(find.text('Started'), findsOneWidget);
+      expect(find.textContaining('Failed'), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('non-zero exit opens the failure dialog with the output',
+        (tester) async {
+      await pumpHost(tester);
+      await runAndWait(
+        tester,
+        Platform.isWindows ? 'echo boom & exit /b 3' : 'echo boom; exit 3',
+      );
+
+      expect(find.textContaining('Command failed (exit code 3)'),
+          findsOneWidget);
+      expect(find.text('boom'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('failure dialog shows stdout and stderr', (tester) async {
+      await pumpHost(tester);
+      await runAndWait(
+        tester,
+        Platform.isWindows
+            ? 'echo out& echo err 1>&2& exit /b 3'
+            : 'echo out; echo err 1>&2; exit 3',
+      );
+
+      expect(find.text('out\nerr'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('exit right after a user kill shows no failure dialog',
+        (tester) async {
+      await pumpHost(tester);
+      ScrcpyProcessService.lastUserKill = DateTime.now();
+      await runAndWait(tester, Platform.isWindows ? 'exit /b 1' : 'exit 1');
+
+      expect(find.byType(AlertDialog), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
+  // Inline runs have no console, so scrcpy's "Press Enter to continue..."
+  // would wait forever and the exit would never be reported.
+  group('CommandExecutor.withoutPauseOnExit', () {
+    test('removes the bare flag', () {
+      expect(CommandExecutor.withoutPauseOnExit('scrcpy --pause-on-exit -f'),
+          'scrcpy -f');
+    });
+
+    test('removes the flag with a value', () {
+      expect(
+          CommandExecutor.withoutPauseOnExit(
+              'scrcpy --pause-on-exit=if-error --no-audio'),
+          'scrcpy --no-audio');
+      expect(
+          CommandExecutor.withoutPauseOnExit(
+              'scrcpy --pause-on-exit=true --no-audio'),
+          'scrcpy --no-audio');
+    });
+
+    test('removes the flag at the end', () {
+      expect(
+          CommandExecutor.withoutPauseOnExit(
+              'scrcpy --no-audio --pause-on-exit=if-error'),
+          'scrcpy --no-audio');
+    });
+
+    test('leaves the text inside a quoted window title alone', () {
+      const cmd = 'scrcpy --window-title="a --pause-on-exit b" -f';
+      expect(CommandExecutor.withoutPauseOnExit(cmd), cmd);
+    });
+
+    test('leaves a similar flag name alone', () {
+      const cmd = 'scrcpy --pause-on-exit-later';
+      expect(CommandExecutor.withoutPauseOnExit(cmd), cmd);
+    });
+  });
+
   group('CommandExecutor.deriveScriptBaseName', () {
     test('returns scrcpy when no flags present', () {
       expect(

@@ -145,12 +145,7 @@ class AppIconController extends ChangeNotifier {
   }) async {
     if (currentDeviceId == null || labels.isEmpty) return;
 
-    final missing = labels.keys.where((pkg) {
-      final hasIcon = icons[pkg] != null && icons[pkg]!.path.isNotEmpty;
-      final hasLabel = labels[pkg] != pkg;
-      return !hasIcon || !hasLabel;
-    }).toList();
-
+    final missing = missingPackages;
     if (missing.isEmpty) return;
     await _runStrategy(
       missing,
@@ -159,6 +154,14 @@ class AppIconController extends ChangeNotifier {
       onError: onError,
     );
   }
+
+  /// Packages with no icon (null or sentinel) or a label that is still the
+  /// raw package name.
+  List<String> get missingPackages => labels.keys.where((pkg) {
+        final hasIcon = icons[pkg] != null && icons[pkg]!.path.isNotEmpty;
+        final hasLabel = labels[pkg] != pkg;
+        return !hasIcon || !hasLabel;
+      }).toList();
 
   /// Clears disk cache and resets in-memory icon/label state.
   Future<void> clearCache() async {
@@ -291,11 +294,38 @@ class AppIconController extends ChangeNotifier {
     _applySettings(appDrawerSettings.copyWith(groups: groups));
   }
 
-  /// Delete group at [index]. Apps in it become ungrouped.
-  void deleteGroup(int index) {
-    if (index < 0 || index >= appDrawerSettings.groups.length) return;
-    final groups = [...appDrawerSettings.groups]..removeAt(index);
+  /// Delete group at [index]. Apps in it become ungrouped. Returns the removed
+  /// group so it can be put back with [restoreGroup].
+  AppGroup? deleteGroup(int index) {
+    if (index < 0 || index >= appDrawerSettings.groups.length) return null;
+    final groups = [...appDrawerSettings.groups];
+    final removed = groups.removeAt(index);
     _applySettings(appDrawerSettings.copyWith(groups: groups));
+    return removed;
+  }
+
+  /// Put a deleted [group] back at [index]. Apps moved into another group
+  /// since the delete stay there, so no app ends up in two groups.
+  void restoreGroup(int index, AppGroup group) {
+    final groups = [...appDrawerSettings.groups];
+    final items = group.items.where((p) => groupIndexOf(p) < 0).toList();
+    groups.insert(index.clamp(0, groups.length), group.copyWith(items: items));
+    _applySettings(appDrawerSettings.copyWith(groups: groups));
+  }
+
+  /// Why [name] cannot be used for a group, or null when it can. Names are
+  /// compared trimmed and case-insensitively; [ignoreIndex] is the group being
+  /// renamed, so keeping its own name is allowed.
+  String? groupNameError(String name, {int? ignoreIndex}) {
+    final wanted = name.trim().toLowerCase();
+    if (wanted.isEmpty) return 'Name is required';
+    final groups = appDrawerSettings.groups;
+    for (var i = 0; i < groups.length; i++) {
+      if (i != ignoreIndex && groups[i].name.trim().toLowerCase() == wanted) {
+        return 'Name already used';
+      }
+    }
+    return null;
   }
 
   /// Move group from [oldIndex] to [newIndex].

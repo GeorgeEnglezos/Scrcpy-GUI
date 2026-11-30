@@ -16,6 +16,8 @@ import '../theme/app_theme_colors.dart';
 
 String _display(String cmd) => AdbService.toDisplayCommand(cmd);
 
+String _runsLabel(int? count) => count == 1 ? '1 run' : '${count ?? 0} runs';
+
 class FavoritesPage extends StatefulWidget {
   const FavoritesPage({super.key});
 
@@ -30,6 +32,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
   String lastCommand = '';
   List<String> favorites = [];
   List<String> mostUsed = [];
+  Map<String, int> runCounts = {};
   bool isLoading = true;
 
   @override
@@ -46,6 +49,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
         lastCommand = commands.lastCommand;
         favorites = commands.favorites;
         mostUsed = commands.getTopMostUsed(limit: 10);
+        runCounts = commands.mostUsed;
         isLoading = false;
       });
 
@@ -130,24 +134,49 @@ class _FavoritesPageState extends State<FavoritesPage> {
       items.add(_buildFlagIcon(Icons.dark_mode, 'Turn screen off'));
     }
     // Fixed width so every row's command starts on the same edge.
-    return SizedBox(width: 88, child: Wrap(spacing: 6, children: items));
+    return SizedBox(width: 88, child: Wrap(spacing: 8, children: items));
   }
 
   Future<void> _deleteFromFavorites(int index) async {
     final command = favorites[index];
-    await _commandsService.removeFromFavorites(command);
+    final removedAt = await _commandsService.removeFromFavorites(command);
     await _loadData();
+    if (!mounted || removedAt < 0) return;
+    _showUndo('Removed from favorites', () async {
+      await _commandsService.restoreFavorite(command, removedAt);
+    });
+  }
+
+  Future<void> _removeFromMostUsed(String command) async {
+    final count = await _commandsService.removeFromMostUsed(command);
+    await _loadData();
+    if (!mounted || count == null) return;
+    _showUndo('Removed from Most Used', () async {
+      await _commandsService.restoreMostUsed(command, count);
+    });
+  }
+
+  void _showUndo(String message, Future<void> Function() restore) {
+    showAppSnackBar(
+      context,
+      message,
+      duration: const Duration(seconds: 5),
+      clearFirst: true,
+      actionLabel: 'Undo',
+      onAction: () async {
+        await restore();
+        if (mounted) await _loadData();
+      },
+    );
   }
 
   /// Runs a stored (device-agnostic) command on the currently selected device.
   Future<void> _runCommand(String stored, String source) async {
-    final serial = context.read<DeviceManagerService>().selectedDevice;
-    if (serial == null) {
-      showAppSnackBar(
-        context,
-        'No device connected',
-        type: AppSnackBarType.error,
-      );
+    final deviceManager = context.read<DeviceManagerService>();
+    final serial = deviceManager.selectedDevice;
+    final blocked = deviceManager.runBlockedReason(serial, stored);
+    if (blocked != null) {
+      showAppSnackBar(context, blocked, type: AppSnackBarType.error);
       return;
     }
     await CommandExecutor.executeCommand(
@@ -266,13 +295,16 @@ class _FavoritesPageState extends State<FavoritesPage> {
                                 leading: _buildCommandLeadingIcons(
                                   mostUsed[index],
                                 ),
-                                showDelete: false,
+                                note: _runsLabel(runCounts[mostUsed[index]]),
+                                deleteTooltip: 'Remove from Most Used',
                                 onRun: () => _runCommand(
                                   mostUsed[index],
                                   'Favorites/MostUsed',
                                 ),
                                 onDownload: () =>
                                     _downloadCommand(mostUsed[index]),
+                                onDelete: () =>
+                                    _removeFromMostUsed(mostUsed[index]),
                               ),
                             ),
                           ),

@@ -20,7 +20,9 @@ class ScrcpyProcessService {
   static Future<List<Map<String, String>>> getScrcpyProcesses() async {
     try {
       if (Platform.isWindows) return await _getWindowsProcesses();
-      if (Platform.isLinux || Platform.isMacOS) return await _getUnixProcesses();
+      if (Platform.isLinux || Platform.isMacOS) {
+        return await _getUnixProcesses();
+      }
       return [];
     } catch (e) {
       LogService.debug(
@@ -39,10 +41,12 @@ class ScrcpyProcessService {
         'Select-Object ProcessId,Name,CommandLine,WorkingSetSize,'
         '@{n=\'Start\';e={if (\$_.CreationDate) {\$_.CreationDate.ToString(\'yyyyMMddHHmmss\')}}} | '
         'ConvertTo-Json -Compress';
-    final out = await ShellRunner.runOut(
-      'powershell',
-      ['-NoProfile', '-NonInteractive', '-Command', psScript],
-    );
+    final out = await ShellRunner.runOut('powershell', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      psScript,
+    ]);
     if (out.isEmpty) return [];
 
     final decoded = jsonDecode(out);
@@ -96,8 +100,12 @@ class ScrcpyProcessService {
       final pid = parts[1];
 
       final details = <String, String>{'pid': pid, 'name': 'scrcpy'};
-      final psOut =
-          await ShellRunner.runOut('ps', ['-p', pid, '-o', 'command=']);
+      final psOut = await ShellRunner.runOut('ps', [
+        '-p',
+        pid,
+        '-o',
+        'command=',
+      ]);
       if (psOut.isNotEmpty) {
         final fullCmd = psOut.split('\n').first;
         details['fullCommand'] = fullCmd;
@@ -114,15 +122,17 @@ class ScrcpyProcessService {
     final details = <String, String>{};
 
     // Supports both -s and --serial forms
-    final deviceMatch =
-        RegExp(r'(?:-s\s+|--serial[=\s]+)([^\s]+)').firstMatch(cmdLine);
+    final deviceMatch = RegExp(
+      r'(?:-s\s+|--serial[=\s]+)([^\s]+)',
+    ).firstMatch(cmdLine);
     if (deviceMatch != null) {
       details['deviceId'] = deviceMatch.group(1)!;
     }
 
     // Supports both quoted and unquoted values
-    final titleMatch = RegExp(r'--window-title[=\s]+(?:"([^"]+)"|([^\s]+))')
-        .firstMatch(cmdLine);
+    final titleMatch = RegExp(
+      r'--window-title[=\s]+(?:"([^"]+)"|([^\s]+))',
+    ).firstMatch(cmdLine);
     if (titleMatch != null) {
       details['windowTitle'] = titleMatch.group(1) ?? titleMatch.group(2) ?? '';
     }
@@ -136,14 +146,42 @@ class ScrcpyProcessService {
     return details;
   }
 
+  /// When the user last killed an instance. A scrcpy started inline exits
+  /// non-zero when killed, and that exit is not a failure to report.
+  static DateTime? lastUserKill;
+
+  /// Whether an exit at [now] most likely came from the last user kill.
+  static bool exitFollowsUserKill(DateTime now) {
+    final kill = lastUserKill;
+    return kill != null && now.difference(kill) < const Duration(seconds: 10);
+  }
+
   /// Kills a process by PID: gracefully if this app started it, otherwise
   /// via the platform kill command.
   static Future<void> killProcess(int pid) async {
+    lastUserKill = DateTime.now();
     try {
       if (ShellRunner.killTrackedProcess(pid)) return;
 
       if (Platform.isWindows) {
-        await ShellRunner.run('taskkill', ['/PID', '$pid', '/F']);
+        // Without /F taskkill asks the window to close, which lets a
+        // recording finalize. A No Window scrcpy still has a hidden window
+        // that ignores this, so it gets Ctrl+Break next. Force only if it is
+        // still running after both.
+        Future<bool> running() async => (await ShellRunner.runOut('tasklist', [
+          '/FI',
+          'PID eq $pid',
+          '/NH',
+        ])).contains('$pid');
+        const settle = Duration(seconds: 2);
+        final graceful = await ShellRunner.run('taskkill', ['/PID', '$pid']);
+        if (graceful.exitCode == 0) await Future<void>.delayed(settle);
+        if (await running() && await ShellRunner.sendCtrlBreak(pid)) {
+          await Future<void>.delayed(settle);
+        }
+        if (await running()) {
+          await ShellRunner.run('taskkill', ['/PID', '$pid', '/F']);
+        }
       } else {
         await ShellRunner.run('kill', ['$pid']);
       }

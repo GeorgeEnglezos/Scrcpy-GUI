@@ -35,6 +35,9 @@ class CustomSearchBar extends StatefulWidget {
   bool get enabled => disabledReason == null;
   final String? tooltip;
 
+  /// Edits these reject are never applied, e.g. `CustomTextField.digitsOnly`.
+  final List<TextInputFormatter>? inputFormatters;
+
   const CustomSearchBar({
     super.key,
     required this.label,
@@ -48,6 +51,7 @@ class CustomSearchBar extends StatefulWidget {
     this.restrictToSuggestions = false,
     this.disabledReason,
     this.tooltip,
+    this.inputFormatters,
   });
 
   @override
@@ -227,7 +231,7 @@ class _CustomSearchBarState extends State<CustomSearchBar> {
           groupId: _layerLink,
           child: Material(
             color: context.appSurface,
-            elevation: 8,
+            elevation: 0,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(8),
               side: BorderSide(color: context.appDivider),
@@ -348,6 +352,7 @@ class _CustomSearchBarState extends State<CustomSearchBar> {
                     focusNode: _focusNode,
                     groupId: _layerLink,
                     onChanged: _onTextChanged,
+                    inputFormatters: widget.inputFormatters,
                     onTap: () {
                       if (!_overlayController.isShowing) _open();
                     },

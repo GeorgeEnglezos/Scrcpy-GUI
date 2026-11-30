@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import '../widgets/page_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
@@ -84,40 +82,28 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _checkScrcpy() async {
-    final onPath = await AdbService.isScrcpyOnPath();
-    if (!mounted) return;
-
-    // If scrcpy is on PATH, it works regardless of any configured directory.
-    if (onPath) {
-      setState(() => _scrcpyWarning = null);
-      return;
-    }
-
     final dir = SettingsService.currentSettings?.scrcpyDirectory ?? '';
-    if (dir.isEmpty) {
-      setState(
-        () => _scrcpyWarning =
-            'Scrcpy was not found on your system PATH and no directory is configured. '
-            'Install scrcpy and add it to PATH, or set the Scrcpy directory in Settings.',
-      );
-      return;
-    }
-
-    final exe = AdbService.scrcpyExecutable;
-    final exists = await File(exe).exists();
+    final available = await AdbService.scrcpyAvailable(dir);
     if (!mounted) return;
-    setState(
-      () => _scrcpyWarning = exists
-          ? null
-          : 'Scrcpy not found at "$exe". Set the correct Scrcpy directory in Settings, '
-                'or ensure scrcpy is installed and available on your system PATH.',
-    );
+    setState(() {
+      if (available) {
+        _scrcpyWarning = null;
+      } else if (dir.isEmpty) {
+        _scrcpyWarning =
+            'Scrcpy was not found on your system PATH and no directory is configured. '
+            'Install scrcpy and add it to PATH, or set the Scrcpy directory in Settings.';
+      } else {
+        _scrcpyWarning =
+            'Scrcpy was not found in the configured folder "$dir". '
+            'Set the correct Scrcpy directory in Settings.';
+      }
+    });
   }
 
   /// Re-derives [panelOrder] from the latest settings. Pure, does not call
   /// setState. Callers wrap in setState if a rebuild is needed.
   void _loadPanelOrder() {
-    // buildDefaultPanels() is the single source of panel ids/display names.
+    // The saved order and visibility, or buildDefaultPanels() before any save.
     panelOrder =
         SettingsService.currentSettings?.panelOrder ?? buildDefaultPanels();
   }
@@ -128,7 +114,10 @@ class _HomePageState extends State<HomePage> {
       builder: (context, constraints) {
         final bool isSingleColumn = constraints.maxWidth < 1000;
         final int columnCount = isSingleColumn ? 1 : 2;
-        final visiblePanels = panelOrder.where((p) => p.visible).toList();
+        // The Command panel holds Run, so a stored visible: false is ignored.
+        final visiblePanels = panelOrder
+            .where((p) => p.visible || p.id == 'actions')
+            .toList();
 
         return Scaffold(
           backgroundColor: context.appBackground,
@@ -174,6 +163,20 @@ class _HomePageState extends State<HomePage> {
                                     color: AppColors.error,
                                     fontSize: 13,
                                   ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _checkScrcpy,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: AppColors.error,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Check again',
+                                  style: TextStyle(fontWeight: FontWeight.w600),
                                 ),
                               ),
                               if (widget.onNavigateToSettings != null)

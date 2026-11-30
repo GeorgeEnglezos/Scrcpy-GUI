@@ -10,11 +10,12 @@ import 'package:path/path.dart' as path;
 import '../services/log_service.dart';
 import '../services/script_repository.dart';
 import '../services/shell_runner.dart';
-import '../theme/app_theme.dart';
 import '../theme/app_theme_colors.dart';
 import '../utils/command_executor.dart';
 import 'app_snackbar.dart';
 import 'package_icon.dart';
+import '../theme/app_constants.dart';
+import 'confirm_destructive.dart';
 
 class ScriptTile extends StatelessWidget {
   final File file;
@@ -56,32 +57,13 @@ class ScriptTile extends StatelessWidget {
 
   Future<void> _delete(BuildContext context) async {
     final name = path.basename(file.path);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: ctx.appSurface,
-        title: Text(
-          'Delete $name?',
-          style: TextStyle(color: ctx.appTextPrimary),
-        ),
-        content: Text(
-          'The file is removed from disk.',
-          style: TextStyle(color: ctx.appTextSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: AppTheme.destructiveFilled,
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDestructive(
+      context,
+      title: 'Delete $name?',
+      message: 'The file is removed from disk.',
+      action: 'Delete',
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
     try {
       await file.delete();
     } catch (e) {
@@ -229,10 +211,10 @@ class ScriptGroupSection extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Wrap(
-          spacing: 10,
-          runSpacing: 10,
+          spacing: 8,
+          runSpacing: 8,
           children: [
             for (final file in group.files)
               ScriptTile(
@@ -271,117 +253,129 @@ Future<bool> editScript(BuildContext context, File file) async {
   final contentController = TextEditingController(text: content);
   final ext = path.extension(file.path);
   var saved = false;
+  String? nameError;
 
   if (!context.mounted) return false;
 
   await showDialog<void>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: ctx.appSurface,
-      title: Text(
-        'Edit Script: $fileName',
-        style: TextStyle(color: ctx.appTextPrimary, fontSize: 16),
-      ),
-      content: SizedBox(
-        width: 640,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'File Name',
-              style: TextStyle(color: ctx.appTextSecondary, fontSize: 12),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: nameController,
-              style: TextStyle(color: ctx.appTextPrimary),
-              decoration: InputDecoration(
-                suffixText: ext,
-                suffixStyle: TextStyle(color: ctx.appTextSecondary),
-                filled: true,
-                fillColor: ctx.appInputFill,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialogState) => AlertDialog(
+        backgroundColor: ctx.appSurface,
+        title: Text(
+          'Edit Script: $fileName',
+          style: TextStyle(color: ctx.appTextPrimary, fontSize: 16),
+        ),
+        content: SizedBox(
+          width: 640,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'File Name',
+                style: TextStyle(color: ctx.appTextSecondary, fontSize: 12),
               ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Content',
-              style: TextStyle(color: ctx.appTextSecondary, fontSize: 12),
-            ),
-            const SizedBox(height: 6),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 400),
-              child: TextField(
-                controller: contentController,
-                style: TextStyle(
-                  color: ctx.appTextPrimary,
-                  fontFamily: 'monospace',
-                  fontSize: 13,
-                ),
-                maxLines: null,
-                expands: true,
-                // An expanding field is centred by its InputDecorator, which
-                // leaves a short script floating in the middle of the box.
-                textAlignVertical: TextAlignVertical.top,
+              const SizedBox(height: 8),
+              TextField(
+                controller: nameController,
+                style: TextStyle(color: ctx.appTextPrimary),
+                onChanged: (_) {
+                  if (nameError != null) setDialogState(() => nameError = null);
+                },
                 decoration: InputDecoration(
+                  errorText: nameError,
+                  suffixText: ext,
+                  suffixStyle: TextStyle(color: ctx.appTextSecondary),
                   filled: true,
                   fillColor: ctx.appInputFill,
-                  contentPadding: const EdgeInsets.all(12),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                 ),
               ),
+              const SizedBox(height: 16),
+              Text(
+                'Content',
+                style: TextStyle(color: ctx.appTextSecondary, fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 400),
+                child: TextField(
+                  controller: contentController,
+                  style: kMonoStyle.copyWith(
+                    color: ctx.appTextPrimary,
+                    fontSize: 13,
+                  ),
+                  maxLines: null,
+                  expands: true,
+                  // An expanding field is centred by its InputDecorator, which
+                  // leaves a short script floating in the middle of the box.
+                  textAlignVertical: TextAlignVertical.top,
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: ctx.appInputFill,
+                    contentPadding: const EdgeInsets.all(12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(
+              'Cancel',
+              style: TextStyle(color: ctx.appTextSecondary),
             ),
-          ],
-        ),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final newName = nameController.text.trim();
+              if (newName.isEmpty) return;
+              try {
+                final target = await ScriptRepository.saveScript(
+                  file,
+                  newName,
+                  contentController.text,
+                );
+                if (target == null) {
+                  setDialogState(
+                    () => nameError = 'A script with this name already exists',
+                  );
+                  return;
+                }
+                saved = true;
+                if (ctx.mounted) Navigator.of(ctx).pop();
+                if (context.mounted) {
+                  showAppSnackBar(
+                    context,
+                    'Script saved successfully',
+                    type: AppSnackBarType.success,
+                  );
+                }
+              } catch (e) {
+                LogService.error(
+                  'ScriptTile/editScript',
+                  'Failed to save script',
+                  err: e,
+                );
+                if (ctx.mounted) {
+                  showAppSnackBar(
+                    ctx,
+                    'Failed to save: $e',
+                    type: AppSnackBarType.error,
+                  );
+                }
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: Text('Cancel', style: TextStyle(color: ctx.appTextSecondary)),
-        ),
-        ElevatedButton(
-          onPressed: () async {
-            final newName = nameController.text.trim();
-            if (newName.isEmpty) return;
-            try {
-              final newFileName = '$newName$ext';
-              var target = file;
-              if (newFileName != fileName) {
-                target = await file.rename(
-                  path.join(path.dirname(file.path), newFileName),
-                );
-              }
-              await target.writeAsString(contentController.text);
-              saved = true;
-              if (ctx.mounted) Navigator.of(ctx).pop();
-              if (context.mounted) {
-                showAppSnackBar(
-                  context,
-                  'Script saved successfully',
-                  type: AppSnackBarType.success,
-                );
-              }
-            } catch (e) {
-              LogService.error(
-                'ScriptTile/editScript',
-                'Failed to save script',
-                err: e,
-              );
-              if (ctx.mounted) {
-                showAppSnackBar(
-                  ctx,
-                  'Failed to save: $e',
-                  type: AppSnackBarType.error,
-                );
-              }
-            }
-          },
-          child: const Text('Save'),
-        ),
-      ],
     ),
   );
 

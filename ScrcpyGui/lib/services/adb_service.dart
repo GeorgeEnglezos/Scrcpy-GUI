@@ -26,6 +26,36 @@ class AdbStatus {
   const AdbStatus({required this.reachable, required this.deviceCount});
 }
 
+/// One line of `adb devices -l`.
+class AdbDevice {
+  final String serial;
+
+  /// adb's state column: `device` when usable, otherwise e.g. `unauthorized`
+  /// (USB debugging prompt not accepted yet) or `offline`.
+  final String state;
+
+  /// From the `model:` field, with underscores as spaces. Null when adb does
+  /// not report it, which is the case for unauthorized devices.
+  final String? model;
+
+  const AdbDevice({required this.serial, required this.state, this.model});
+
+  bool get isReady => state == 'device';
+
+  /// Why scrcpy cannot use this device yet, or null when it can.
+  String? get blockedReason => switch (state) {
+        'device' => null,
+        'unauthorized' => 'Accept the USB debugging prompt on your phone',
+        _ => 'Device is $state',
+      };
+
+  /// Picker text: "Model (serial)", or the serial with an unusable state.
+  String get label {
+    final name = model == null ? serial : '$model ($serial)';
+    return isReady ? name : '$name ($state)';
+  }
+}
+
 class AdbService {
   /// Returns the adb executable path.
   ///
@@ -199,9 +229,18 @@ class AdbService {
   /// injects the currently selected device when they are run or downloaded.
   static String applySerial(String command, String? serial) {
     final stripped = _stripSerial(command);
-    if (serial == null || serial.isEmpty) return stripped;
+    if (serial == null || serial.isEmpty || hasDeviceSelector(stripped)) {
+      return stripped;
+    }
     return '$stripped --serial=$serial';
   }
+
+  /// scrcpy accepts one device selector. With one of these in the command,
+  /// adding --serial makes it refuse to start. Quoted text (a window title)
+  /// is not an option.
+  static bool hasDeviceSelector(String command) => RegExp(
+        r'(?:^|\s)(?:--select-usb|--select-tcpip|-d|-e|--tcpip=\S+)(?=\s|$)',
+      ).hasMatch(command.replaceAll(RegExp(r'"(?:\\"|[^"])*"'), '""'));
 
   /// Widget tests run under fake async, which cannot complete a real process
   /// spawn, set true there so [isScrcpyOnPath] short-circuits.
@@ -252,23 +291,49 @@ class AdbService {
         ['-s', deviceId, 'shell', ...deviceArgs],
       );
 
-  /// Returns a list of connected device IDs via `adb devices`.
+  /// Returns every device `adb devices -l` lists, unusable ones included.
   /// Works with both USB and wireless (IP:port) connections.
-  static Future<List<String>> adbDevices() async {
+  static Future<List<AdbDevice>> adbDevices() async {
     // Timeout: a device showing the "Allow USB debugging?" prompt can hang
     // adb; without it the 2s poll piles up stuck calls.
     final output = await ShellRunner.runOut(
       adbExecutable,
-      ['devices'],
+      ['devices', '-l'],
       timeout: const Duration(seconds: 10),
     );
-    final lines = output.split('\n');
-    return lines
-        .skip(1)
-        .map((l) => l.split('\t').first.trim())
-        .where((id) => id.isNotEmpty)
-        .toList();
+    return parseDevices(output);
   }
+
+  /// Parses `adb devices -l` output. Columns are space padded; daemon
+  /// start-up lines (`* daemon ...`) and the header are skipped.
+  static List<AdbDevice> parseDevices(String output) {
+    final devices = <AdbDevice>[];
+    for (final line in output.split('\n')) {
+      final fields = line.trim().split(RegExp(r'\s+'));
+      if (fields.length < 2 ||
+          fields.first.startsWith('*') ||
+          line.startsWith('List of devices')) {
+        continue;
+      }
+      final model = fields
+          .firstWhere((f) => f.startsWith('model:'), orElse: () => '')
+          .replaceFirst('model:', '')
+          .replaceAll('_', ' ');
+      devices.add(AdbDevice(
+        serial: fields[0],
+        // Linux reports "no permissions (...)" as the state.
+        state: fields[1] == 'no' ? 'no permissions' : fields[1],
+        model: model.isEmpty ? null : model,
+      ));
+    }
+    return devices;
+  }
+
+  /// Whether scrcpy can run with [directory] as the configured scrcpy folder.
+  /// A configured folder is what [scrcpyExecutable] uses, so PATH only counts
+  /// when no folder is set.
+  static Future<bool> scrcpyAvailable(String directory) =>
+      directory.isEmpty ? isScrcpyOnPath() : hasScrcpyIn(directory);
 
   /// Probes whether adb is usable, and how many devices it sees.
   ///

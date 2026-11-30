@@ -33,57 +33,21 @@ class _ScriptsPageState extends State<ScriptsPage> {
   Future<void> _handleDroppedFiles(List<String> filePaths) async {
     if (_currentDirectory.isEmpty) return;
 
-    int copiedCount = 0;
-    int skippedCount = 0;
-    List<String> errors = [];
-
-    for (final filePath in filePaths) {
-      try {
-        // Check if it's a valid script file
-        if (!ScriptRepository.isScriptFile(filePath)) {
-          skippedCount++;
-          continue;
-        }
-
-        final sourceFile = File(filePath);
-        if (!await sourceFile.exists()) {
-          errors.add('File not found: ${path.basename(filePath)}');
-          continue;
-        }
-
-        // Copy to scripts directory
-        final fileName = path.basename(filePath);
-        final targetPath = path.join(_currentDirectory, fileName);
-        final targetFile = File(targetPath);
-
-        // Check if file already exists
-        if (await targetFile.exists()) {
-          errors.add('Already exists: $fileName');
-          skippedCount++;
-          continue;
-        }
-
-        await sourceFile.copy(targetPath);
-        copiedCount++;
-      } catch (e) {
-        LogService.error(
-          'ScriptsPage/dropFiles',
-          'Error copying ${path.basename(filePath)}',
-          err: e,
-        );
-        errors.add('Error copying ${path.basename(filePath)}: $e');
-      }
-    }
+    final (:copied, :skipped, :errors) = await ScriptRepository.copyIntoFolder(
+      filePaths,
+      _currentDirectory,
+    );
 
     // Show result
     if (mounted) {
       String message = '';
-      if (copiedCount > 0) {
-        message += '$copiedCount file(s) copied successfully';
+      if (copied > 0) {
+        message += '$copied file(s) copied successfully';
       }
-      if (skippedCount > 0) {
+      if (skipped > 0) {
         if (message.isNotEmpty) message += '\n';
-        message += '$skippedCount file(s) skipped';
+        message +=
+            '$skipped file(s) skipped (not a script or already there)';
       }
       if (errors.isNotEmpty) {
         if (message.isNotEmpty) message += '\n';
@@ -99,7 +63,7 @@ class _ScriptsPageState extends State<ScriptsPage> {
       );
 
       // Refresh the file list
-      if (copiedCount > 0) {
+      if (copied > 0) {
         await _loadBatFiles();
       }
     }
@@ -335,7 +299,7 @@ class _ScriptsPageState extends State<ScriptsPage> {
                     color: _isDragging
                         ? context.appPrimary
                         : context.appTextPrimary,
-                    fontSize: 18,
+                    fontSize: 16,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -352,7 +316,7 @@ class _ScriptsPageState extends State<ScriptsPage> {
                   'Files will be copied to: $_currentDirectory',
                   style: TextStyle(
                     color: textColor.withValues(alpha: 0.6),
-                    fontSize: 11,
+                    fontSize: 12,
                   ),
                 ),
               ],

@@ -21,6 +21,22 @@ void main() {
   });
 
   group('AdbService.applySerial', () {
+    test('adds no serial when the command already picks a device', () {
+      for (final flag in [
+        '--select-usb',
+        '--select-tcpip',
+        '--tcpip=192.168.1.5',
+        '-d',
+        '-e',
+      ]) {
+        expect(AdbService.applySerial('scrcpy $flag', 'ABC123'), 'scrcpy $flag');
+      }
+      expect(
+        AdbService.applySerial('scrcpy --tcpip', 'ABC123'),
+        'scrcpy --tcpip --serial=ABC123',
+      );
+    });
+
     test('appends the serial when the command has none', () {
       expect(
         AdbService.applySerial('scrcpy --turn-screen-off', 'ABC123'),
@@ -49,6 +65,23 @@ void main() {
         AdbService.applySerial('scrcpy --window-title=X', ''),
         'scrcpy --window-title=X',
       );
+    });
+  });
+
+  group('AdbService.hasDeviceSelector', () {
+    test('ignores a selector inside a quoted window title', () {
+      expect(
+        AdbService.hasDeviceSelector('scrcpy --window-title="a --select-usb b"'),
+        isFalse,
+      );
+      expect(
+        AdbService.hasDeviceSelector('scrcpy --window-title="x" -d'),
+        isTrue,
+      );
+    });
+
+    test('a flag that only starts like a short form is not a selector', () {
+      expect(AdbService.hasDeviceSelector('scrcpy --display-id=2'), isFalse);
     });
   });
 
@@ -128,6 +161,84 @@ void main() {
         await AdbService.findScrcpyDirectory(wingetPackagesRoot: root.path),
         isNull,
       );
+    });
+  });
+
+  group('AdbService.scrcpyAvailable', () {
+    tearDown(() => AdbService.debugScrcpyOnPath = null);
+
+    // scrcpyExecutable always uses a configured folder, so scrcpy on PATH
+    // cannot rescue a folder that a WinGet upgrade deleted.
+    test('checks only the configured folder, even when PATH has scrcpy',
+        () async {
+      AdbService.debugScrcpyOnPath = true;
+      final dir = Directory.systemTemp.createTempSync('adb_service_test');
+      addTearDown(() => dir.deleteSync(recursive: true));
+
+      expect(await AdbService.scrcpyAvailable(dir.path), isFalse);
+
+      File(p.join(dir.path, Platform.isWindows ? 'scrcpy.exe' : 'scrcpy'))
+          .createSync();
+      expect(await AdbService.scrcpyAvailable(dir.path), isTrue);
+    });
+
+    test('falls back to PATH when no folder is configured', () async {
+      AdbService.debugScrcpyOnPath = false;
+      expect(await AdbService.scrcpyAvailable(''), isFalse);
+      AdbService.debugScrcpyOnPath = true;
+      expect(await AdbService.scrcpyAvailable(''), isTrue);
+    });
+  });
+
+  group('AdbService.parseDevices', () {
+    // Real `adb devices -l` output: space padded, not tab separated.
+    const output = '''
+List of devices attached
+28ff090                unauthorized usb:1-1 transport_id:3
+192.168.1.20:5555      device product:panther model:Pixel_7 device:panther transport_id:4
+emulator-5554          offline transport_id:5
+
+''';
+
+    test('reads serial, state and model', () {
+      final devices = AdbService.parseDevices(output);
+
+      expect(devices.map((d) => d.serial),
+          ['28ff090', '192.168.1.20:5555', 'emulator-5554']);
+      expect(devices.map((d) => d.state),
+          ['unauthorized', 'device', 'offline']);
+      expect(devices[0].model, isNull);
+      expect(devices[1].model, 'Pixel 7');
+    });
+
+    test('ignores daemon start-up lines and blank output', () {
+      expect(
+        AdbService.parseDevices(
+          '* daemon not running; starting now at tcp:5037\n'
+          '* daemon started successfully\n'
+          'List of devices attached\n',
+        ),
+        isEmpty,
+      );
+      expect(AdbService.parseDevices(''), isEmpty);
+    });
+
+    test('only a device in state "device" is ready', () {
+      final devices = AdbService.parseDevices(output);
+
+      expect(devices.map((d) => d.isReady), [false, true, false]);
+      expect(devices[0].blockedReason,
+          'Accept the USB debugging prompt on your phone');
+      expect(devices[1].blockedReason, isNull);
+      expect(devices[2].blockedReason, 'Device is offline');
+    });
+
+    test('labels show the model when known and flag unusable states', () {
+      final devices = AdbService.parseDevices(output);
+
+      expect(devices[0].label, '28ff090 (unauthorized)');
+      expect(devices[1].label, 'Pixel 7 (192.168.1.20:5555)');
+      expect(devices[2].label, 'emulator-5554 (offline)');
     });
   });
 }

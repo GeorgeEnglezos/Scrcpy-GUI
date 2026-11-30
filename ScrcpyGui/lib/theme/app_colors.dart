@@ -53,3 +53,15 @@ class AppColors {
   /// Primary color for network/connection panel
   static const networkConnectionPrimary = Color(0xFFEC4899);
 }
+
+/// Per-panel hue (keyed by `panelType`) for the panel border, header, icon
+/// and the command's flag colors. Panels not listed use the preset primary.
+const Map<String, Color> panelColors = {
+  'Recording': AppColors.recordingPrimary,
+  'Virtual Display': AppColors.virtualDisplayPrimary,
+  'General': AppColors.generalPrimary,
+  'Audio': AppColors.audioPrimary,
+  'Package Selector': AppColors.packagePrimary,
+  'Display/Window': AppColors.displayWindowPrimary,
+  'Network/Connection': AppColors.networkConnectionPrimary,
+};

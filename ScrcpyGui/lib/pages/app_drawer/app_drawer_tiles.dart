@@ -4,7 +4,9 @@ library;
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../theme/app_theme_colors.dart';
 
@@ -36,90 +38,129 @@ class AppTile extends StatefulWidget {
 
 class _AppTileState extends State<AppTile> {
   bool _hovered = false;
+  bool _focused = false;
+
+  void _openMenuAtCenter() {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    widget.onSecondaryTap(box.localToGlobal(box.size.center(Offset.zero)));
+  }
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        onSecondaryTapUp: (details) =>
-            widget.onSecondaryTap(details.globalPosition),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          decoration: BoxDecoration(
-            color: _hovered
-                ? context.appPrimary.withValues(alpha: 0.12)
-                : context.appSurface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: _hovered
-                  ? context.appPrimary.withValues(alpha: 0.4)
-                  : context.appDivider,
+    // Keyboard focus shows the same look as hover.
+    final highlighted = _hovered || _focused;
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: FocusableActionDetector(
+          onShowFocusHighlight: (v) => setState(() => _focused = v),
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.f10, shift: true):
+                _OpenMenuIntent(),
+            SingleActivator(LogicalKeyboardKey.contextMenu): _OpenMenuIntent(),
+          },
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                widget.onTap();
+                return null;
+              },
             ),
-          ),
-          padding: EdgeInsets.zero,
-          child: Stack(
-            children: [
-              if (widget.isFavorite)
-                Positioned(
-                  top: 0,
-                  left: _hovered ? 0 : null,
-                  right: _hovered ? null : 0,
-                  child: Icon(
-                    Icons.favorite,
-                    size: 14,
-                    color: Colors.pinkAccent,
+            _OpenMenuIntent: CallbackAction<_OpenMenuIntent>(
+              onInvoke: (_) {
+                _openMenuAtCenter();
+                return null;
+              },
+            ),
+          },
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: GestureDetector(
+              onTap: widget.onTap,
+              onSecondaryTapUp: (details) =>
+                  widget.onSecondaryTap(details.globalPosition),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                decoration: BoxDecoration(
+                  color: highlighted
+                      ? context.appPrimary.withValues(alpha: 0.12)
+                      : context.appSurface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: highlighted
+                        ? context.appPrimary.withValues(alpha: 0.4)
+                        : context.appDivider,
                   ),
                 ),
-              if (_hovered)
-                Positioned(
-                  top: -4,
-                  right: -4,
-                  child: GestureDetector(
-                    onTapUp: (details) =>
-                        widget.onSecondaryTap(details.globalPosition),
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: context.appSurface,
-                        borderRadius: BorderRadius.circular(12),
+                padding: EdgeInsets.zero,
+                child: Stack(
+                  children: [
+                    if (widget.isFavorite)
+                      Positioned(
+                        top: 0,
+                        left: highlighted ? 0 : null,
+                        right: highlighted ? null : 0,
+                        child: Icon(
+                          Icons.favorite,
+                          size: 14,
+                          color: Colors.pinkAccent,
+                        ),
                       ),
-                      child: Icon(
-                        Icons.more_vert,
-                        size: 16,
-                        color: context.appTextSecondary,
+                    if (highlighted)
+                      Positioned(
+                        top: -4,
+                        right: -4,
+                        child: GestureDetector(
+                          onTapUp: (details) =>
+                              widget.onSecondaryTap(details.globalPosition),
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: context.appSurface,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              Icons.more_vert,
+                              size: 16,
+                              color: context.appTextSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    Positioned.fill(
+                      bottom: 26,
+                      child: Center(child: _buildIcon()),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: 26,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: Text(
+                            widget.label,
+                            maxLines: 2,
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: context.appTextPrimary,
+                              fontSize: 11,
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              Positioned.fill(bottom: 26, child: Center(child: _buildIcon())),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: 26,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: Text(
-                      widget.label,
-                      maxLines: 2,
-                      textAlign: TextAlign.center,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: context.appTextPrimary,
-                        fontSize: 11,
-                        height: 1.3,
-                      ),
-                    ),
-                  ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -177,6 +218,22 @@ class _AppTileState extends State<AppTile> {
       ),
     );
   }
+}
+
+/// Opens a tile's context menu from the keyboard (Shift+F10 or the menu key).
+class _OpenMenuIntent extends Intent {
+  const _OpenMenuIntent();
+}
+
+/// How many [tileWidth] tiles fit on one line of [width], using the same
+/// line-break rule as [Wrap] so a lazily built grid matches it exactly.
+int tilesPerRow(double width, double tileWidth, double spacing) {
+  // Wrap fits n tiles while n * tileWidth + (n - 1) * spacing <= width.
+  if (tileWidth + spacing <= 0) return 1;
+  final fit =
+      ((width + spacing + precisionErrorTolerance) / (tileWidth + spacing))
+          .floor();
+  return fit < 1 ? 1 : fit;
 }
 
 /// Compact checkbox + label row used by the fetch-method cards and dialogs.

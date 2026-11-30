@@ -27,6 +27,12 @@ class SurroundingPanel extends StatefulWidget {
   final String? panelId;
   final bool lockedExpanded;
 
+  /// Called with the new state when the user collapses or expands the panel.
+  final ValueChanged<bool>? onExpandedChanged;
+
+  /// Opens the dialog for showing or hiding this panel's options.
+  final VoidCallback? onEditOptions;
+
   const SurroundingPanel({
     super.key,
     required this.icon,
@@ -38,23 +44,13 @@ class SurroundingPanel extends StatefulWidget {
     this.panelType = 'Default',
     this.panelId,
     this.lockedExpanded = false,
+    this.onExpandedChanged,
+    this.onEditOptions,
   });
 
   @override
   State<SurroundingPanel> createState() => _SurroundingPanelState();
 }
-
-/// Per-panel color for the border, header and icon, so panels on Home are
-/// told apart at a glance. Panels not listed use the preset's primary.
-const Map<String, Color> _panelColors = {
-  'Recording': AppColors.recordingPrimary,
-  'Virtual Display': AppColors.virtualDisplayPrimary,
-  'General': AppColors.generalPrimary,
-  'Audio': AppColors.audioPrimary,
-  'Package Selector': AppColors.packagePrimary,
-  'Display/Window': AppColors.displayWindowPrimary,
-  'Network/Connection': AppColors.networkConnectionPrimary,
-};
 
 /// Number of options [cleared] resets, counted as top-level fields that differ.
 int changedOptionCount(ScrcpyCommand current, ScrcpyCommand cleared) {
@@ -81,22 +77,16 @@ class _SurroundingPanelState extends State<SurroundingPanel> {
     final before = notifier.current;
     final cleared = widget.clearedCommand!;
     notifier.update(cleared);
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.clearSnackBars();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          'Cleared $count option${count == 1 ? '' : 's'} in ${widget.title}',
-        ),
-        duration: const Duration(seconds: 5),
-        action: SnackBarAction(
-          label: 'Undo',
-          // Only while nothing else changed, so edits made since survive.
-          onPressed: () {
-            if (identical(notifier.current, cleared)) notifier.update(before);
-          },
-        ),
-      ),
+    showAppSnackBar(
+      context,
+      'Cleared $count option${count == 1 ? '' : 's'} in ${widget.title}',
+      duration: const Duration(seconds: 5),
+      clearFirst: true,
+      actionLabel: 'Undo',
+      // Only while nothing else changed, so edits made since survive.
+      onAction: () {
+        if (identical(notifier.current, cleared)) notifier.update(before);
+      },
     );
   }
 
@@ -113,7 +103,7 @@ class _SurroundingPanelState extends State<SurroundingPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final accent = _panelColors[widget.panelType] ?? context.appPrimary;
+    final accent = panelColors[widget.panelType] ?? context.appPrimary;
     final border = accent.withValues(alpha: 0.3);
     final cleared = widget.clearedCommand;
     final notifier = cleared == null ? null : context.watch<CommandNotifier>();
@@ -134,7 +124,10 @@ class _SurroundingPanelState extends State<SurroundingPanel> {
           InkWell(
             onTap: _isLockedExpanded
                 ? null
-                : () => setState(() => isExpanded = !isExpanded),
+                : () {
+                    setState(() => isExpanded = !isExpanded);
+                    widget.onExpandedChanged?.call(isExpanded);
+                  },
             borderRadius: isExpanded ? topRadius : radius,
             child: Container(
               padding: const EdgeInsets.all(12),
@@ -148,7 +141,7 @@ class _SurroundingPanelState extends State<SurroundingPanel> {
               child: Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(6),
+                    padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: accent.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(8),
@@ -167,6 +160,12 @@ class _SurroundingPanelState extends State<SurroundingPanel> {
                       ),
                     ),
                   ),
+                  if (widget.onEditOptions != null)
+                    IconButton(
+                      onPressed: widget.onEditOptions,
+                      icon: Icon(Icons.edit_outlined, color: accent, size: 20),
+                      tooltip: 'Show or hide ${widget.title} options',
+                    ),
                   if (widget.onSaveDefaultPressed != null)
                     IconButton(
                       onPressed: _saveDefault,

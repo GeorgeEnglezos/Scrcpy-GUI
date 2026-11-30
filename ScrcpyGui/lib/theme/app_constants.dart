@@ -4,6 +4,8 @@
 /// used consistently across the application for UI components.
 library;
 
+import 'package:flutter/painting.dart';
+
 /// Standard height for input rows and interactive elements
 const double kRowHeight = 52;
 
@@ -21,3 +23,10 @@ const double kLabelFontSize = 13;
 
 /// Standard size for checkboxes and check icons
 const double kCheckboxSize = 20;
+
+/// Monospace text for commands, logs, key chips and scripts. Windows has no
+/// font named "monospace", so Consolas comes first.
+const TextStyle kMonoStyle = TextStyle(
+  fontFamily: 'Consolas',
+  fontFamilyFallback: ['Menlo', 'DejaVu Sans Mono', 'monospace'],
+);

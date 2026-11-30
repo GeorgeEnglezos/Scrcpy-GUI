@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../models/scrcpy_command.dart';
 import 'device_manager_service.dart';
@@ -18,10 +19,17 @@ import 'command_rules.dart';
 class CommandNotifier extends ChangeNotifier {
   /// Builds the notifier and starts listening to [settingsService] (or the
   /// default singleton) so that [fullCommand] updates reactively when
-  /// settings fields it depends on (currently `shortcutMod`) change.
-  CommandNotifier({SettingsService? settingsService})
-      : _settingsService = settingsService ?? SettingsService() {
+  /// settings fields it depends on (`shortcutMod`, the recordings folder)
+  /// change. [appRecordingsDirectory] is where recordings go while the
+  /// Recordings setting is empty; [clock] dates the default recording name.
+  CommandNotifier({
+    SettingsService? settingsService,
+    this.appRecordingsDirectory = '',
+    DateTime Function() clock = DateTime.now,
+  }) : _settingsService = settingsService ?? SettingsService(),
+       _clock = clock {
     _lastShortcutMod = SettingsService.currentSettings?.shortcutMod ?? const [];
+    _lastRecordingsDirectory = recordingsDirectory;
     _settingsService.appSettingsNotifier.addListener(_onAppSettingsChanged);
   }
 
@@ -29,7 +37,21 @@ class CommandNotifier extends ChangeNotifier {
   ScrcpyCommand get current => _current;
 
   final SettingsService _settingsService;
+  final DateTime Function() _clock;
+  final String appRecordingsDirectory;
   List<String> _lastShortcutMod = const [];
+  String _lastRecordingsDirectory = '';
+
+  /// Folder bare recording names are saved in: the Recordings setting, or the
+  /// app's own recordings folder while that setting is empty. Both the shown
+  /// command and Run read it through [fullCommand].
+  String get recordingsDirectory {
+    final configured =
+        SettingsService.currentSettings?.recordingsDirectory ?? '';
+    // Older versions saved this setting with a forward slash on Windows.
+    final dir = configured.isNotEmpty ? configured : appRecordingsDirectory;
+    return dir.isEmpty ? dir : p.normalize(dir);
+  }
 
   DeviceManagerService? _deviceManager;
 
@@ -41,13 +63,15 @@ class CommandNotifier extends ChangeNotifier {
 
   void _onDeviceChanged() => notifyListeners();
 
-  /// Re-emits when [AppSettings] fields that affect [fullCommand] change.
-  /// Today that's only `shortcutMod`. If more settings start influencing
-  /// the command string, extend the diff here.
+  /// Re-emits when [AppSettings] fields that affect [fullCommand] change:
+  /// `shortcutMod` and the recordings folder.
   void _onAppSettingsChanged() {
     final next = SettingsService.currentSettings?.shortcutMod ?? const [];
-    if (!_shortcutModEquals(next, _lastShortcutMod)) {
+    final recordings = recordingsDirectory;
+    if (!_shortcutModEquals(next, _lastShortcutMod) ||
+        recordings != _lastRecordingsDirectory) {
       _lastShortcutMod = List.unmodifiable(next);
+      _lastRecordingsDirectory = recordings;
       notifyListeners();
     }
   }
@@ -76,10 +100,7 @@ class CommandNotifier extends ChangeNotifier {
 
   void loadDefault() {
     final preset = SettingsService.currentSettings?.defaultPreset;
-    if (preset != null) {
-      _current = preset;
-      notifyListeners();
-    }
+    if (preset != null) update(preset);
   }
 
   /// Persist the current command as the default preset. Returns true on
@@ -94,15 +115,24 @@ class CommandNotifier extends ChangeNotifier {
   }
 
   /// Full command string including base, serial, window title, and shortcut mod.
+  /// An empty recording name is dated now, so callers that run or save the
+  /// command read this at that moment instead of reusing an older string.
   String get fullCommand {
     final exe = AdbService.quoteExecutable(AdbService.scrcpyExecutable);
     final base = '$exe --pause-on-exit=if-error';
     final serial = _deviceManager?.selectedDevice;
-    final serialPart =
-        (serial != null && serial.isNotEmpty) ? '--serial=$serial' : '';
+    final cli = _current.toCliString(
+      recordingsDirectory: recordingsDirectory,
+      now: _clock(),
+    );
+    final serialPart = (serial != null &&
+            serial.isNotEmpty &&
+            !AdbService.hasDeviceSelector(cli))
+        ? '--serial=$serial'
+        : '';
 
     String finalWindowTitle = '';
-    if (_current.outputFile.isNotEmpty) finalWindowTitle = 'record-';
+    if (_current.recordEnabled) finalWindowTitle = 'record-';
     if (_current.windowTitle.isEmpty && _current.selectedPackage.isNotEmpty) {
       finalWindowTitle += _current.selectedPackage;
     } else if (_current.windowTitle.isNotEmpty) {
@@ -125,7 +155,7 @@ class CommandNotifier extends ChangeNotifier {
       serialPart,
       windowTitlePart,
       shortcutPart,
-      _current.toCliString(),
+      cli,
     ];
     return parts.where((p) => p.isNotEmpty).join(' ').trim();
   }

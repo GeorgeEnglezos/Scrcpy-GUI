@@ -3,6 +3,8 @@
 /// https://github.com/GeorgeEnglezos/Scrcpy-GUI
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:scrcpy_gui_prod/pages/app_drawer_page.dart';
@@ -16,17 +18,20 @@ import 'package:window_manager/window_manager.dart';
 import 'models/settings_model.dart';
 import 'pages/home_page.dart';
 import 'pages/logs_page.dart';
+import 'services/app_directories.dart';
 import 'services/app_icon_controller.dart';
 import 'services/color_theme_notifier.dart';
 import 'services/color_theme_service.dart';
 import 'services/log_service.dart';
 import 'services/command_notifier.dart';
+import 'services/commands_service.dart';
 import 'services/device_manager_service.dart';
 import 'services/settings_service.dart';
 import 'services/window_state_service.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_theme_colors.dart';
 import 'widgets/setup_wizard_dialog.dart';
+import 'widgets/app_snackbar.dart';
 import 'widgets/sidebar.dart';
 import 'widgets/ui_scale.dart';
 import 'services/update_service.dart';
@@ -40,11 +45,14 @@ Future<void> main() async {
   // Load settings before showing the window, which restores its saved geometry
   final settingsService = SettingsService();
   final settings = await settingsService.loadSettings();
-  final appDrawerSettings = await settingsService.loadAppDrawerSettings();
 
   // Initialize logging (must be after loadSettings, depends on currentSettings
   // being populated, and before anything that logs)
   await LogService.init();
+
+  final appDrawerSettings = await settingsService.loadAppDrawerSettings();
+  // Loaded here so a damaged commands.json is reported at startup.
+  await CommandsService().loadCommands();
 
   final windowStateService = WindowStateService(settingsService);
   await windowStateService.showWindow();
@@ -57,12 +65,15 @@ Future<void> main() async {
     selectedName: settings.colorPreset,
   );
 
-  // Initialize the DeviceManagerService before the app starts
+  // Devices load in the background: adb, package and codec queries can take
+  // seconds and the window must paint first.
   final deviceManager = DeviceManagerService();
-  await deviceManager.initialize();
+  unawaited(deviceManager.initialize());
 
   // Initialize CommandNotifier: unified state for the new architecture
-  final commandNotifier = CommandNotifier();
+  final commandNotifier = CommandNotifier(
+    appRecordingsDirectory: (await AppDirectories.resolve()).recordings,
+  );
   commandNotifier.setDeviceManager(deviceManager);
   commandNotifier.loadDefault();
 
@@ -86,13 +97,7 @@ Future<void> main() async {
   );
 }
 
-/// Main application widget
-///
-/// Root widget that manages navigation between the four main pages:
-/// - Home: Command builder with configurable panels
-/// - Favorites: Saved commands and usage history
-/// - Resources: Help, documentation, and useful links
-/// - Settings: Application configuration
+/// Main application widget: the sidebar and the page it selects.
 ///
 /// The initial page is determined by the [settings.bootTab] preference.
 class ScrcpyGuiApp extends StatefulWidget {
@@ -106,11 +111,14 @@ class ScrcpyGuiApp extends StatefulWidget {
 }
 
 class _ScrcpyGuiAppState extends State<ScrcpyGuiApp> {
-  /// Currently selected page index (0: Home, 1: Favorites, 2: Resources, 3: Settings)
+  /// Index into [pages]; which page that is depends on the visible tabs.
   late int selectedIndex;
   late AppSettings _currentSettings;
   UpdateService? _updateResult;
   bool _hideBanner = false;
+
+  /// A context under [MaterialApp] for the startup snackbar.
+  final _shellKey = GlobalKey();
 
   @override
   void initState() {
@@ -119,6 +127,21 @@ class _ScrcpyGuiAppState extends State<ScrcpyGuiApp> {
     selectedIndex = _getInitialTabIndex();
     SettingsService().appSettingsNotifier.addListener(_onSettingsChanged);
     _checkUpdateOnStartup();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showLoadWarnings());
+  }
+
+  /// Tells the user, once, about settings or command files that were damaged
+  /// at startup. Shown from the shell so it appears whatever the boot tab.
+  void _showLoadWarnings() {
+    final warnings = SettingsService().takeLoadWarnings();
+    final shellContext = _shellKey.currentContext;
+    if (shellContext == null || warnings.isEmpty) return;
+    showAppSnackBar(
+      shellContext,
+      warnings.join('\n'),
+      type: AppSnackBarType.warning,
+      duration: const Duration(seconds: 10),
+    );
   }
 
   @override
@@ -161,11 +184,24 @@ class _ScrcpyGuiAppState extends State<ScrcpyGuiApp> {
 
     final updateResult = await UpdateService.checkForUpdate();
 
-    if (mounted && updateResult.hasUpdate) {
+    if (mounted &&
+        updateResult.shouldOffer(_currentSettings.skippedUpdateVersion)) {
       setState(() {
         _updateResult = updateResult;
       });
     }
+  }
+
+  void _skipUpdateVersion() {
+    final version = _updateResult?.latestVersion;
+    if (version == null) return;
+    setState(() => _hideBanner = true);
+    // The cached settings, not _currentSettings: window geometry is saved
+    // without notifying, so _currentSettings can hold a stale windowState.
+    final settings = SettingsService.currentSettings ?? _currentSettings;
+    SettingsService().saveSettings(
+      settings.copyWith(skippedUpdateVersion: version),
+    );
   }
 
   int _getInitialTabIndex() {
@@ -194,20 +230,7 @@ class _ScrcpyGuiAppState extends State<ScrcpyGuiApp> {
     ];
   }
 
-  /// List of available pages in the application
-  ///
-  /// Index mapping (when Scripts tab is shown):
-  /// - 0: HomePage - Command builder with configurable panels
-  /// - 1: FavoritesPage - Saved commands and most used commands
-  /// - 2: ScriptsPage - File explorer for scripts (.bat/.cmd on Windows, .sh/.command on macOS/Linux)
-  /// - 3: ResourcesPage - Documentation, links, and helpful commands
-  /// - 4: SettingsPage - Application preferences and panel customization
-  ///
-  /// Index mapping (when Scripts tab is hidden):
-  /// - 0: HomePage - Command builder with configurable panels
-  /// - 1: FavoritesPage - Saved commands and most used commands
-  /// - 2: ResourcesPage - Documentation, links, and helpful commands
-  /// - 3: SettingsPage - Application preferences and panel customization
+  /// Pages in the same order as [_visibleTabLabelsFor].
   List<Widget> get pages => [
     HomePage(
       onNavigateToSettings: () {
@@ -245,6 +268,7 @@ class _ScrcpyGuiAppState extends State<ScrcpyGuiApp> {
       home: SetupWizardGate(
         enabled: !_currentSettings.setupCompleted,
         child: Scaffold(
+          key: _shellKey,
           body: Row(
             children: [
               // Vertical navigation sidebar
@@ -290,7 +314,7 @@ class _ScrcpyGuiAppState extends State<ScrcpyGuiApp> {
 
   Widget _buildUpdateBanner(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 8),
       decoration: BoxDecoration(
         color: context.appPrimary.withValues(alpha: 0.1),
         border: Border(
@@ -303,7 +327,7 @@ class _ScrcpyGuiAppState extends State<ScrcpyGuiApp> {
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(6),
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               color: context.appPrimary.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(8),
@@ -350,7 +374,12 @@ class _ScrcpyGuiAppState extends State<ScrcpyGuiApp> {
                 UpdateService.launchReleasePage(_updateResult?.downloadUrl),
             child: const Text('Download Update'),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: _skipUpdateVersion,
+            child: const Text('Skip this version'),
+          ),
+          const SizedBox(width: 8),
           IconButton(
             onPressed: () => setState(() => _hideBanner = true),
             icon: Icon(

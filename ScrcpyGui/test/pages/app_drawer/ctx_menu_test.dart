@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
-import 'package:scrcpy_gui_prod/models/color_preset.dart';
 import 'package:scrcpy_gui_prod/pages/app_drawer/ctx_menu.dart';
-import 'package:scrcpy_gui_prod/services/color_theme_notifier.dart';
 import 'package:scrcpy_gui_prod/widgets/ui_scale.dart';
+
+import '../../helpers/themed_app.dart';
 
 /// Opens the menu at [at] with the app rendered at [scale], and returns where
 /// the menu actually painted in window coordinates.
@@ -20,23 +20,17 @@ Future<Offset> menuOriginFor(
   final controller = CtxMenuController();
   addTearDown(controller.dismiss);
 
-  // The menu rows read theme colors, which come from this notifier.
-  final preset = ColorPreset.fromJson({'name': 'Dark', 'brightness': 'dark'});
-
   await tester.pumpWidget(
-    ChangeNotifierProvider<ColorThemeNotifier>(
-      create: (_) => ColorThemeNotifier(presets: [preset], selectedName: 'Dark'),
-      child: MaterialApp(
-        builder: (context, child) => UiScale(scale: scale, child: child!),
-        home: Builder(
-          builder: (context) => ElevatedButton(
-            onPressed: () => controller.show(context, at, [
-              CtxMenuItem(icon: Icons.star, label: 'Only item', onTap: () {}),
-            ]),
-            child: const Text('open'),
-          ),
+    themedApp(
+      Builder(
+        builder: (context) => ElevatedButton(
+          onPressed: () => controller.show(context, at, [
+            CtxMenuItem(icon: Icons.star, label: 'Only item', onTap: () {}),
+          ]),
+          child: const Text('open'),
         ),
       ),
+      builder: (context, child) => UiScale(scale: scale, child: child!),
     ),
   );
 
@@ -72,6 +66,70 @@ void main() {
 
       expect(origin.dx, closeTo(500, 1));
       expect(origin.dy, closeTo(400, 1));
+    });
+  });
+
+  group('CtxMenuController keyboard', () {
+    late CtxMenuController controller;
+    late List<String> picked;
+    final opener = FocusNode(debugLabel: 'opener');
+
+    Future<void> openMenu(WidgetTester tester) async {
+      controller = CtxMenuController();
+      addTearDown(() => controller.dismiss(restoreFocus: false));
+      picked = [];
+      await tester.pumpWidget(
+        themedApp(
+          Builder(
+            builder: (context) => ElevatedButton(
+              focusNode: opener,
+              onPressed: () => controller.show(context, Offset.zero, [
+                CtxMenuItem(
+                  icon: Icons.star,
+                  label: 'First',
+                  onTap: () => picked.add('First'),
+                ),
+                CtxMenuItem(
+                  icon: Icons.star,
+                  label: 'Second',
+                  onTap: () => picked.add('Second'),
+                ),
+              ]),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      opener.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(find.text('First'), findsOneWidget);
+    }
+
+    testWidgets('Esc closes the menu and gives focus back', (tester) async {
+      await openMenu(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      expect(find.text('First'), findsNothing);
+      expect(opener.hasFocus, isTrue);
+    });
+
+    testWidgets('arrow keys move between rows and Enter picks one', (
+      tester,
+    ) async {
+      await openMenu(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      expect(picked, ['Second']);
+      expect(find.text('First'), findsNothing);
+      expect(opener.hasFocus, isTrue);
     });
   });
 }

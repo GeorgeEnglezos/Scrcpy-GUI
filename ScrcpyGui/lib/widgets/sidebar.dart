@@ -61,65 +61,78 @@ class Sidebar extends StatelessWidget {
       const _SidebarItem(icon: Icons.settings, label: 'Settings'),
     ];
 
-    return Container(
-      width: 80,
+    // A Material, not a colored Container, so the items' focus and hover
+    // highlights are painted visibly.
+    return SizedBox(
+      // 88 so the longest label, "App Drawer", fits on one line at 12 px.
+      width: 88,
       height: double.infinity,
-      color: context.appSurface,
-      child: Column(
-        children: [
-          const SizedBox(height: 20),
-          Icon(Icons.phone_android, color: context.appPrimary, size: 32),
-          const SizedBox(height: 40),
-          Expanded(
-            child: ListView.builder(
-              itemCount: items.length,
-              itemBuilder: (context, index) {
-                final item = items[index];
-                final selected = index == selectedIndex;
+      child: Material(
+        color: context.appSurface,
+        child: Column(
+          children: [
+            const SizedBox(height: 20),
+            Icon(Icons.phone_android, color: context.appPrimary, size: 32),
+            const SizedBox(height: 40),
+            Expanded(
+              child: ListView.builder(
+                itemCount: items.length,
+                itemBuilder: (context, index) {
+                  final item = items[index];
+                  final selected = index == selectedIndex;
 
-                return MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    onTap: () => onItemSelected(index),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      margin: const EdgeInsets.symmetric(
-                        vertical: 6,
-                        horizontal: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? context.appPrimary.withValues(alpha: 0.15)
-                            : Colors.transparent,
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                      horizontal: 8,
+                    ),
+                    child: Semantics(
+                      button: true,
+                      selected: selected,
+                      child: InkWell(
+                        onTap: () => onItemSelected(index),
                         borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Column(
-                          children: [
-                            Icon(
-                              item.icon,
-                              color: selected ? context.appPrimary : textColor,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? context.appPrimary.withValues(alpha: 0.15)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  item.icon,
+                                  color: selected
+                                      ? context.appPrimary
+                                      : textColor,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  item.label,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: selected
+                                        ? context.appPrimary
+                                        : textColor,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              item.label,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: selected ? context.appPrimary : textColor,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

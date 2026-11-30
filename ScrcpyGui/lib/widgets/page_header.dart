@@ -32,7 +32,7 @@ class PageHeader extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(6),
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               color: context.appPrimary.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(8),
@@ -48,7 +48,7 @@ class PageHeader extends StatelessWidget {
                     title,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 18,
+                      fontSize: 20,
                       fontWeight: FontWeight.w700,
                       color: context.appTextPrimary,
                     ),

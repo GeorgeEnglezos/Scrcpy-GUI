@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../models/color_preset.dart';
 import '../../widgets/app_snackbar.dart';
 import '../../widgets/command_panel.dart';
 import '../../widgets/surrounding_panel.dart';
@@ -51,6 +52,8 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
   Widget build(BuildContext context) {
     return Consumer<CommandNotifier>(
       builder: (context, commandNotifier, _) {
+        // Actions read fullCommand when pressed: an empty recording name is
+        // dated at that moment, so each run writes a new file.
         final command = commandNotifier.fullCommand;
         final displayCmd = commandNotifier.displayCommand;
         final conflicts = commandNotifier.conflicts;
@@ -71,8 +74,11 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                 displayCommand: displayCmd,
                 showDelete: false,
                 downloadEnabled: canRun,
-                onDownload: () =>
-                    CommandExecutor.generateScript(context, command),
+                copyText: () => commandNotifier.fullCommand,
+                onDownload: () => CommandExecutor.generateScript(
+                  context,
+                  commandNotifier.fullCommand,
+                ),
               ),
               if (!canRun) ...[
                 const SizedBox(height: 8),
@@ -81,15 +87,19 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
               const SizedBox(height: 12),
               Consumer<DeviceManagerService>(
                 builder: (context, deviceManager, _) {
-                  final devices =
-                      DeviceManagerService.devicesInfo.values.toList();
+                  final devices = deviceManager.devices;
                   final rawSelected = deviceManager.selectedDevice;
                   final selected = (rawSelected != null &&
-                          devices.any((d) => d.deviceId == rawSelected))
+                          devices.any((d) => d.serial == rawSelected))
                       ? rawSelected
                       : null;
+                  // No device, unauthorized or offline: scrcpy cannot run.
+                  final deviceBlock =
+                      deviceManager.runBlockedReason(selected, command);
                   final isDeviceSelected =
                       selected != null && selected.isNotEmpty;
+                  // ip:port serials are wireless; adb only disconnects those.
+                  final isWirelessSelected = selected?.contains(':') ?? false;
                   final isDropdownEnabled = devices.length > 1;
 
                   return LayoutBuilder(
@@ -98,7 +108,7 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                           SettingsService.currentSettings?.showManualIpInput ??
                           false;
                       final bool showDivider =
-                          constraints.maxWidth > (showIpField ? 677 : 535);
+                          constraints.maxWidth > (showIpField ? 767 : 625);
 
                       return Wrap(
                         spacing: 12,
@@ -106,7 +116,7 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 170),
+                            constraints: const BoxConstraints(maxWidth: 260),
                             // FormField variant so the field picks up the app's
                             // InputDecorationTheme; a bare DropdownButton is not
                             // an InputDecorator and would keep Material's
@@ -125,15 +135,17 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                 ),
                               ),
                               hint: Text(
-                                'Select Device',
+                                deviceManager.devicesLoaded
+                                    ? 'Select Device'
+                                    : 'Loading devices...',
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(color: context.appTextSecondary, fontSize: kFontSize),
                               ),
                               items: devices.map((device) {
                                 return DropdownMenuItem<String>(
-                                  value: device.deviceId,
+                                  value: device.serial,
                                   child: Text(
-                                    device.deviceId,
+                                    device.label,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(color: context.appTextPrimary, fontSize: kFontSize),
                                   ),
@@ -149,44 +161,47 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                             ),
                           ),
                           IconButton(
-                            onPressed: canRun
+                            onPressed: canRun && deviceBlock == null
                                 ? () => CommandExecutor.executeCommand(
                                       context,
-                                      command,
+                                      commandNotifier.fullCommand,
                                       source: 'CommandPanel/Run',
                                     )
                                 : null,
                             icon: const Icon(Icons.play_arrow, size: 22),
                             style: IconButton.styleFrom(
                               backgroundColor: AppColors.runGreen,
-                              foregroundColor: Colors.white,
+                              foregroundColor: onColor(AppColors.runGreen),
                               disabledBackgroundColor: Colors.grey.shade300,
                               disabledForegroundColor: Colors.grey.shade500,
                               padding: const EdgeInsets.all(12),
-                              elevation: 2,
-                              shadowColor:
-                                  AppColors.runGreen.withValues(alpha: 0.3),
+                              elevation: 0,
+                              side: BorderSide(color: context.appDivider),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8),
                               ),
                             ),
-                            tooltip: canRun ? 'Run Command' : blockedTip,
+                            tooltip: !canRun
+                                ? blockedTip
+                                : deviceBlock ?? 'Run Command',
                           ),
                           IconButton(
                             onPressed: canRun
                                 ? (widget.onFavorite ??
-                                    () => _favoriteCommand(context, command))
+                                    () => _favoriteCommand(
+                                          context,
+                                          commandNotifier.fullCommand,
+                                        ))
                                 : null,
                             icon: const Icon(Icons.favorite, size: 22),
                             style: IconButton.styleFrom(
                               backgroundColor: AppColors.favoriteRed,
-                              foregroundColor: Colors.white,
+                              foregroundColor: onColor(AppColors.favoriteRed),
                               disabledBackgroundColor: Colors.grey.shade300,
                               disabledForegroundColor: Colors.grey.shade500,
                               padding: const EdgeInsets.all(12),
-                              elevation: 2,
-                              shadowColor: AppColors.favoriteRed
-                                  .withValues(alpha: 0.3),
+                              elevation: 0,
+                              side: BorderSide(color: context.appDivider),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8),
                               ),
@@ -263,6 +278,8 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                   final canConnect =
                                       (isDeviceSelected ||
                                           effectiveIp.isNotEmpty) &&
+                                      !(effectiveIp.isEmpty &&
+                                          isWirelessSelected) &&
                                       !_isConnecting;
                                   if (!canConnect) return null;
                                   return () => _connectWirelessly(
@@ -270,18 +287,30 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                         selected ?? '',
                                       );
                                 }(),
-                                icon: const Icon(Icons.wifi, size: 22),
+                                icon: _isConnecting
+                                    ? SizedBox(
+                                        width: 22,
+                                        height: 22,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          // The button is disabled while
+                                          // connecting, so this sits on the
+                                          // disabled background.
+                                          color: onColor(Colors.grey.shade300),
+                                        ),
+                                      )
+                                    : const Icon(Icons.wifi, size: 22),
                                 style: IconButton.styleFrom(
                                   backgroundColor: AppColors.connectGreen,
-                                  foregroundColor: Colors.white,
+                                  foregroundColor:
+                                      onColor(AppColors.connectGreen),
                                   disabledBackgroundColor:
                                       Colors.grey.shade300,
                                   disabledForegroundColor:
                                       Colors.grey.shade500,
                                   padding: const EdgeInsets.all(12),
-                                  elevation: 2,
-                                  shadowColor: AppColors.connectGreen
-                                      .withValues(alpha: 0.3),
+                                  elevation: 0,
+                                  side: BorderSide(color: context.appDivider),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(8),
                                   ),
@@ -290,6 +319,9 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                   final ip = showIpField
                                       ? _ipController.text.trim()
                                       : '';
+                                  if (ip.isEmpty && isWirelessSelected) {
+                                    return 'Already connected over Wi-Fi';
+                                  }
                                   if (isDeviceSelected && ip.isNotEmpty) {
                                     return 'USB + IP: enables TCP/IP on the USB device then connects to $ip';
                                   } else if (ip.isNotEmpty) {
@@ -297,39 +329,35 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                   } else if (isDeviceSelected) {
                                     return 'Auto-detect: enables TCP/IP on the USB device and connects wirelessly';
                                   }
-                                  return 'Connect wirelessly\n\n'
-                                      'Via USB device (1-click): select the device you want to connect wirelessly\n'
-                                      'from the dropdown and the connection will be done automatically\n\n'
-                                      'Via Wireless Debugging (Android 11+ - Manual approach):\n'
-                                      '  0. If not enabled from the settings, enable the manual IP input\n'
-                                      '  1. Developer Options → Wireless Debugging → Enable\n'
-                                      '  2. Enter the IPv4 address of your device\n'
-                                      '  3. Enter the port shown on the Wireless Debugging screen (not 5555)\n'
-                                      '  4. Press this button';
+                                  return 'Connect over Wi-Fi\n'
+                                      '1. USB: pick the plugged-in phone above and press this button.\n'
+                                      '2. No USB (Android 11+): turn on Wireless debugging on the phone.\n'
+                                      '3. Type its IP and port here (needs manual IP input on in Settings), then press this button.';
                                 }(),
                               ),
                               IconButton(
-                                onPressed: isDeviceSelected
+                                onPressed: isWirelessSelected
                                     ? () =>
-                                        _stopConnection(context, selected)
+                                        _stopConnection(context, selected ?? '')
                                     : null,
                                 icon: const Icon(Icons.close, size: 22),
                                 style: IconButton.styleFrom(
                                   backgroundColor: AppColors.stopRed,
-                                  foregroundColor: Colors.white,
+                                  foregroundColor: onColor(AppColors.stopRed),
                                   disabledBackgroundColor:
                                       Colors.grey.shade300,
                                   disabledForegroundColor:
                                       Colors.grey.shade500,
                                   padding: const EdgeInsets.all(12),
-                                  elevation: 2,
-                                  shadowColor: AppColors.stopRed
-                                      .withValues(alpha: 0.3),
+                                  elevation: 0,
+                                  side: BorderSide(color: context.appDivider),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                 ),
-                                tooltip: 'Stop Connection',
+                                tooltip: isDeviceSelected && !isWirelessSelected
+                                    ? 'Only for wireless connections'
+                                    : 'Stop Connection',
                               ),
                             ],
                           ),
@@ -348,15 +376,13 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
 
   Future<void> _favoriteCommand(BuildContext context, String command) async {
     LogService.info('CommandPanel/Favorite', 'cmd=$command');
-    final commandsService = CommandsService();
-    await commandsService.addToFavorites(command);
+    final added = await CommandsService().addToFavorites(command);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Added to favorites: $command'),
-        backgroundColor: AppColors.favoriteRed,
-        duration: const Duration(seconds: 2),
-      ),
+    showAppSnackBar(
+      context,
+      added ? 'Added to favorites' : 'Already in favorites',
+      type: added ? AppSnackBarType.success : AppSnackBarType.info,
+      duration: const Duration(seconds: 2),
     );
   }
 
@@ -379,19 +405,6 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
             ? 'Port number cannot be empty'
             : 'Invalid port number: $port',
         type: AppSnackBarType.error,
-      );
-      return;
-    }
-
-    if (ip.isEmpty && deviceId.contains(':')) {
-      LogService.warning(
-          'CommandPanel/ConnectWireless', 'Device is already wireless');
-      if (!context.mounted) return;
-      showAppSnackBar(
-        context,
-        'Device is already connected wirelessly. Disconnect first to reconnect.',
-        type: AppSnackBarType.warning,
-        duration: const Duration(seconds: 3),
       );
       return;
     }
@@ -502,16 +515,6 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
       BuildContext context, String deviceId) async {
     LogService.info('CommandPanel/StopConnection',
         'device=${LogService.sanitizeDevice(deviceId)}');
-    if (!deviceId.contains(':')) {
-      if (!context.mounted) return;
-      showAppSnackBar(
-        context,
-        'Selected device is not a wireless connection',
-        type: AppSnackBarType.warning,
-      );
-      return;
-    }
-
     if (!context.mounted) return;
     showAppSnackBar(
       context,

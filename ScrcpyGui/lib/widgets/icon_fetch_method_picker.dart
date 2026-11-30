@@ -19,9 +19,9 @@ const String _adbTitle = 'ADB';
 
 /// Display name for [method], as titled on its card.
 String iconFetchMethodName(IconFetchMethod method) => switch (method) {
-      IconFetchMethod.helperApk => _helperApkTitle,
-      IconFetchMethod.adbScrape => _adbTitle,
-    };
+  IconFetchMethod.helperApk => _helperApkTitle,
+  IconFetchMethod.adbScrape => _adbTitle,
+};
 
 class IconFetchMethodPicker extends StatelessWidget {
   final IconFetchMethod selected;
@@ -68,11 +68,8 @@ class IconFetchMethodPicker extends StatelessWidget {
               icon: Icons.terminal,
               title: _adbTitle,
               description:
-                  'Pulls each APK from the device via ADB and extracts the '
-                  'launcher icon by scanning the zip for density-specific '
-                  'PNG/WebP files. Falls back to parsing resources.arsc for '
-                  'apps with obfuscated icon paths. Results may vary; for '
-                  'better coverage, try the Helper APK method.',
+                  'Slower, and finds fewer icons. Use it if the helper app '
+                  'cannot be installed.',
             ),
           ),
         ],
@@ -81,7 +78,7 @@ class IconFetchMethodPicker extends StatelessWidget {
   }
 }
 
-class _MethodCard extends StatelessWidget {
+class _MethodCard extends StatefulWidget {
   final bool isSelected;
   final VoidCallback onTap;
   final IconData icon;
@@ -101,79 +98,115 @@ class _MethodCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final badgeText = badge;
+  State<_MethodCard> createState() => _MethodCardState();
+}
 
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? context.appPrimary.withValues(alpha: 0.12)
-              : context.appSurface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected
-                ? context.appPrimary.withValues(alpha: 0.6)
-                : context.appDivider,
-            width: isSelected ? 2 : 1,
+class _MethodCardState extends State<_MethodCard> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final isSelected = widget.isSelected;
+    final icon = widget.icon;
+    final title = widget.title;
+    final description = widget.description;
+    final extras = widget.extras;
+    final badgeText = widget.badge;
+
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap();
+              return null;
+            },
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+        },
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? context.appPrimary.withValues(alpha: 0.12)
+                  : context.appSurface,
+              borderRadius: BorderRadius.circular(12),
+              // Keyboard focus borrows the selected card's border color.
+              border: Border.all(
+                color: isSelected || _focused
+                    ? context.appPrimary.withValues(alpha: 0.6)
+                    : context.appDivider,
+                width: isSelected ? 2 : 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(icon, size: 20, color: context.appPrimary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      color: context.appTextPrimary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                Row(
+                  children: [
+                    Icon(icon, size: 20, color: context.appPrimary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          color: context.appTextPrimary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (isSelected)
+                      Icon(
+                        Icons.check_circle,
+                        size: 16,
+                        color: context.appPrimary,
+                      ),
+                  ],
+                ),
+                if (badgeText != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: context.appPrimary.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      badgeText,
+                      style: TextStyle(
+                        color: context.appPrimary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-                if (isSelected)
-                  Icon(Icons.check_circle, size: 16, color: context.appPrimary),
-              ],
-            ),
-            if (badgeText != null) ...[
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: context.appPrimary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  badgeText,
+                ],
+                const SizedBox(height: 8),
+                Text(
+                  description,
                   style: TextStyle(
-                    color: context.appPrimary,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
+                    color: context.appTextSecondary,
+                    fontSize: 12,
+                    height: 1.4,
                   ),
                 ),
-              ),
-            ],
-            const SizedBox(height: 8),
-            Text(
-              description,
-              style: TextStyle(
-                color: context.appTextSecondary,
-                fontSize: 12,
-                height: 1.4,
-              ),
+                if (extras.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  ...extras,
+                ],
+              ],
             ),
-            if (extras.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              ...extras,
-            ],
-          ],
+          ),
         ),
       ),
     );

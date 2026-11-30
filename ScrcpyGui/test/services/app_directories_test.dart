@@ -107,6 +107,19 @@ XDG_VIDEOS_DIR="\$HOME/Vinteo"
     });
   });
 
+  // --record= points at the recordings folder even before Settings is opened.
+  test('createFolders also creates the recordings folder', () async {
+    final root = Directory.systemTemp.createTempSync('scrcpygui_dirs');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final dirs = _targetIn(root);
+
+    await AppDirectories.createFolders(dirs);
+
+    for (final path in [dirs.config, dirs.cache, dirs.state, dirs.recordings]) {
+      expect(Directory(path).existsSync(), isTrue, reason: path);
+    }
+  });
+
   group('AppDirectories.migrateLegacyLayout', () {
     late Directory root;
 

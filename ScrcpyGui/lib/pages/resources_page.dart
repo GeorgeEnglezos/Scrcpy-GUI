@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
+import '../models/package_commands.dart';
 import '../widgets/app_snackbar.dart';
 import '../widgets/command_panel.dart';
 import '../widgets/page_header.dart';
 import '../widgets/surrounding_panel.dart';
 import '../services/log_service.dart';
+import '../services/settings_service.dart';
 import '../utils/command_executor.dart';
 import '../theme/app_theme_colors.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../services/update_service.dart';
+import '../widgets/confirm_destructive.dart';
 
 class ResourcesPage extends StatefulWidget {
   const ResourcesPage({super.key});
@@ -19,14 +22,18 @@ class ResourcesPage extends StatefulWidget {
 
 class _ResourcesPageState extends State<ResourcesPage> {
   String _version = '';
-  UpdateService? _nightlyResult;
-  bool _hideNightlyBanner = false;
+  UpdateService? _updateResult;
+  bool _hideUpdateBanner = false;
+  bool _checkingUpdates = false;
+
+  bool get _startupCheckOn =>
+      SettingsService.currentSettings?.checkForUpdatesOnStartup ?? true;
 
   @override
   void initState() {
     super.initState();
     _loadVersion();
-    _checkNightlyOnOpen();
+    if (_startupCheckOn) _checkForUpdates();
   }
 
   Future<void> _loadVersion() async {
@@ -36,12 +43,35 @@ class _ResourcesPageState extends State<ResourcesPage> {
     });
   }
 
-  Future<void> _checkNightlyOnOpen() async {
+  /// [manual] is the Check for updates button, which reports every outcome.
+  Future<void> _checkForUpdates({bool manual = false}) async {
+    setState(() => _checkingUpdates = true);
     final result = await UpdateService.checkForUpdate();
-    if (result.hasNightlyUpdate && mounted) {
-      setState(() => _nightlyResult = result);
+    if (!mounted) return;
+    setState(() {
+      _checkingUpdates = false;
+      _updateResult = result;
+      _hideUpdateBanner = false;
+    });
+    if (!manual) return;
+    if (result.stableInfo == null) {
+      showAppSnackBar(
+        context,
+        'Could not check for updates',
+        type: AppSnackBarType.error,
+      );
+    } else if (result.channelUpdate == null) {
+      showAppSnackBar(
+        context,
+        'You have the latest version',
+        type: AppSnackBarType.success,
+      );
     }
   }
+
+  ReleaseInfo? get _bannerRelease => _hideUpdateBanner
+      ? null
+      : _updateResult?.resourcesBannerRelease(startupCheckOn: _startupCheckOn);
 
   @override
   Widget build(BuildContext context) {
@@ -130,9 +160,9 @@ class _ResourcesPageState extends State<ResourcesPage> {
       {
         'question': 'How do I install Scrcpy?',
         'answer':
-            'You can install Scrcpy using Winget, Scoop or Chocolatey on Windows, Brew on macOS, or your '
-            'distro package manager on Linux (apt for Debian/Ubuntu, pacman for Arch, dnf for Fedora, '
-            'zypper for openSUSE, or snap on any distro). See the Install / Uninstall section below.',
+            'You can install Scrcpy using WinGet, Chocolatey or Scoop on Windows, Homebrew or MacPorts '
+            'on macOS, or pacman (Arch), dnf (Fedora) or emerge (Gentoo) on Linux. The apt and snap '
+            'packages are outdated. See the Install / Uninstall section below.',
       },
       {
         'question': "Why can't I see my device?",
@@ -157,69 +187,6 @@ class _ResourcesPageState extends State<ResourcesPage> {
       },
     ];
 
-    // Install / Uninstall commands for Scrcpy.
-    // 'label' identifies the OS / Linux distro so users can pick the right one;
-    // 'command' is the actual command that gets run / copied.
-    final scrcpyCommands = [
-      // Windows
-      {'label': 'Winget', 'command': 'winget install Genymobile.scrcpy'},
-      {'label': 'Winget', 'command': 'winget uninstall Genymobile.scrcpy'},
-      {'label': 'Scoop', 'command': 'scoop install scrcpy'},
-      {'label': 'Scoop', 'command': 'scoop uninstall scrcpy'},
-      {'label': 'Chocolatey', 'command': 'choco install scrcpy'},
-      {'label': 'Chocolatey', 'command': 'choco uninstall scrcpy'},
-      // macOS
-      {'label': 'Homebrew', 'command': 'brew install scrcpy'},
-      {'label': 'Homebrew', 'command': 'brew uninstall scrcpy'},
-      // Linux - Debian / Ubuntu (apt)
-      {'label': 'Debian/Ubuntu', 'command': 'sudo apt install scrcpy'},
-      {'label': 'Debian/Ubuntu', 'command': 'sudo apt remove scrcpy'},
-      // Linux - Arch (pacman)
-      {'label': 'Arch', 'command': 'sudo pacman -S scrcpy'},
-      {'label': 'Arch', 'command': 'sudo pacman -R scrcpy'},
-      // Linux - Fedora (dnf)
-      {'label': 'Fedora', 'command': 'sudo dnf install scrcpy'},
-      {'label': 'Fedora', 'command': 'sudo dnf remove scrcpy'},
-      // Linux - openSUSE (zypper)
-      {'label': 'openSUSE', 'command': 'sudo zypper install scrcpy'},
-      {'label': 'openSUSE', 'command': 'sudo zypper remove scrcpy'},
-      // Linux - universal (snap)
-      {'label': 'Snap (any)', 'command': 'sudo snap install scrcpy'},
-      {'label': 'Snap (any)', 'command': 'sudo snap remove scrcpy'},
-    ];
-
-    // Install / Uninstall commands for ADB (Android platform tools).
-    final adbCommands = [
-      // Windows
-      {'label': 'Winget', 'command': 'winget install Google.PlatformTools'},
-      {'label': 'Winget', 'command': 'winget uninstall Google.PlatformTools'},
-      {'label': 'Scoop', 'command': 'scoop install adb'},
-      {'label': 'Scoop', 'command': 'scoop uninstall adb'},
-      {'label': 'Chocolatey', 'command': 'choco install adb'},
-      {'label': 'Chocolatey', 'command': 'choco uninstall adb'},
-      // macOS
-      {
-        'label': 'Homebrew',
-        'command': 'brew install --cask android-platform-tools',
-      },
-      {
-        'label': 'Homebrew',
-        'command': 'brew uninstall --cask android-platform-tools',
-      },
-      // Linux - Debian / Ubuntu (apt)
-      {'label': 'Debian/Ubuntu', 'command': 'sudo apt install adb'},
-      {'label': 'Debian/Ubuntu', 'command': 'sudo apt remove adb'},
-      // Linux - Arch (pacman)
-      {'label': 'Arch', 'command': 'sudo pacman -S android-tools'},
-      {'label': 'Arch', 'command': 'sudo pacman -R android-tools'},
-      // Linux - Fedora (dnf)
-      {'label': 'Fedora', 'command': 'sudo dnf install android-tools'},
-      {'label': 'Fedora', 'command': 'sudo dnf remove android-tools'},
-      // Linux - openSUSE (zypper)
-      {'label': 'openSUSE', 'command': 'sudo zypper install android-tools'},
-      {'label': 'openSUSE', 'command': 'sudo zypper remove android-tools'},
-    ];
-
     // Helpful troubleshooting commands
     final helpfulCommands = [
       'adb devices',
@@ -234,7 +201,7 @@ class _ResourcesPageState extends State<ResourcesPage> {
     Widget labelChip(String text) {
       return Container(
         width: 104,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: context.appPrimary.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(6),
@@ -245,7 +212,7 @@ class _ResourcesPageState extends State<ResourcesPage> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: FontWeight.w600,
             color: context.appPrimary,
           ),
@@ -330,12 +297,22 @@ class _ResourcesPageState extends State<ResourcesPage> {
           // Fixed header at the top
           Column(
             children: [
-              if (_nightlyResult != null && !_hideNightlyBanner)
-                _buildNightlyBanner(_nightlyResult!),
+              if (_bannerRelease case final release?)
+                _buildUpdateBanner(release),
               PageHeader(
                 icon: Icons.info_outline,
                 title: 'Resources',
                 subtitle: 'Scrcpy GUI v$_version, by George Englezos',
+                actions: [
+                  if (!_startupCheckOn)
+                    OutlinedButton.icon(
+                      onPressed: _checkingUpdates
+                          ? null
+                          : () => _checkForUpdates(manual: true),
+                      icon: const Icon(Icons.update, size: 18),
+                      label: const Text('Check for updates'),
+                    ),
+                ],
               ),
             ],
           ),
@@ -374,66 +351,11 @@ class _ResourcesPageState extends State<ResourcesPage> {
                         spacing: 24,
                         runSpacing: 24,
                         children: [
-                          // Scrcpy Install/Uninstall Panel
-                          SizedBox(
-                            width: itemWidth,
-                            child: SurroundingPanel(
-                              icon: Icons.download,
-                              title: 'Install / Uninstall Scrcpy',
-                              contentPadding: const EdgeInsets.all(12),
-                              child: Column(
-                                children: scrcpyCommands.map((entry) {
-                                  final cmd = entry['command']!;
-                                  return CommandPanel(
-                                    command: cmd,
-                                    leading: labelChip(entry['label']!),
-                                    showDelete: false,
-                                    onTap: () async {
-                                      // Installers need an interactive
-                                      // terminal (e.g. sudo prompt).
-                                      await CommandExecutor.executeCommand(
-                                        context,
-                                        cmd,
-                                        source: 'Resources/InstallScrcpy',
-                                        forceNewTerminal: true,
-                                      );
-                                    },
-                                    onDownload: null,
-                                  );
-                                }).toList(),
-                              ),
+                          for (final tool in InstallTool.values)
+                            SizedBox(
+                              width: itemWidth,
+                              child: _buildInstallPanel(tool, labelChip),
                             ),
-                          ),
-                          // ADB Install/Uninstall Panel
-                          SizedBox(
-                            width: itemWidth,
-                            child: SurroundingPanel(
-                              icon: Icons.download,
-                              title: 'Install / Uninstall ADB',
-                              contentPadding: const EdgeInsets.all(12),
-                              child: Column(
-                                children: adbCommands.map((entry) {
-                                  final cmd = entry['command']!;
-                                  return CommandPanel(
-                                    command: cmd,
-                                    leading: labelChip(entry['label']!),
-                                    showDelete: false,
-                                    onTap: () async {
-                                      // Installers need an interactive
-                                      // terminal (e.g. sudo prompt).
-                                      await CommandExecutor.executeCommand(
-                                        context,
-                                        cmd,
-                                        source: 'Resources/InstallAdb',
-                                        forceNewTerminal: true,
-                                      );
-                                    },
-                                    onDownload: null,
-                                  );
-                                }).toList(),
-                              ),
-                            ),
-                          ),
                           // Helpful Commands Panel
                           SizedBox(
                             width: itemWidth,
@@ -451,6 +373,7 @@ class _ResourcesPageState extends State<ResourcesPage> {
                                         context,
                                         cmd,
                                         source: 'Resources/HelpfulCommand',
+                                        showOutputOnSuccess: true,
                                       );
                                     },
                                     onDownload: null,
@@ -472,6 +395,61 @@ class _ResourcesPageState extends State<ResourcesPage> {
     );
   }
 
+  /// Install and uninstall rows for [tool] on this OS. Rows run only from
+  /// their Run button, and uninstalls ask first.
+  Widget _buildInstallPanel(
+    InstallTool tool,
+    Widget Function(String) labelChip,
+  ) {
+    final name = tool == InstallTool.scrcpy ? 'Scrcpy' : 'ADB';
+    return SurroundingPanel(
+      icon: Icons.download,
+      title: 'Install / Uninstall $name',
+      contentPadding: const EdgeInsets.all(12),
+      child: Column(
+        children: [
+          for (final entry in packageCommandsFor(currentHostOs, tool)) ...[
+            CommandPanel(
+              command: entry.install,
+              leading: labelChip(entry.label),
+              showDelete: false,
+              runOnRowTap: false,
+              onRun: () => _runInstallCommand(entry.install, name),
+            ),
+            CommandPanel(
+              command: entry.uninstall,
+              leading: labelChip(entry.label),
+              showDelete: false,
+              runOnRowTap: false,
+              onRun: () => _confirmUninstall(entry.uninstall, name),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Installers need an interactive terminal (e.g. a sudo prompt).
+  Future<void> _runInstallCommand(String command, String tool) =>
+      CommandExecutor.executeCommand(
+        context,
+        command,
+        source: 'Resources/Install$tool',
+        forceNewTerminal: true,
+      );
+
+  Future<void> _confirmUninstall(String command, String tool) async {
+    final confirmed = await confirmDestructive(
+      context,
+      title: 'Uninstall $tool?',
+      message: 'This runs: $command',
+      action: 'Uninstall',
+    );
+    if (confirmed && mounted) {
+      await _runInstallCommand(command, tool);
+    }
+  }
+
   Future<void> _openLink(BuildContext context, String link) async {
     final url = Uri.parse(link);
     if (await canLaunchUrl(url)) {
@@ -488,10 +466,10 @@ class _ResourcesPageState extends State<ResourcesPage> {
     }
   }
 
-  Widget _buildNightlyBanner(UpdateService result) {
-    final nightly = result.nightlyInfo!;
+  Widget _buildUpdateBanner(ReleaseInfo release) {
+    final isNightly = release.version.contains('nightly');
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 8),
       decoration: BoxDecoration(
         color: Colors.orange.withValues(alpha: 0.08),
         border: Border(
@@ -504,13 +482,13 @@ class _ResourcesPageState extends State<ResourcesPage> {
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(6),
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               color: Colors.orange.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: const Icon(
-              Icons.science_outlined,
+            child: Icon(
+              isNightly ? Icons.science_outlined : Icons.update,
               color: Colors.orange,
               size: 20,
             ),
@@ -520,7 +498,7 @@ class _ResourcesPageState extends State<ResourcesPage> {
             child: Row(
               children: [
                 Text(
-                  'Nightly Build Available',
+                  isNightly ? 'Nightly Build Available' : 'Update Available',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -538,7 +516,7 @@ class _ResourcesPageState extends State<ResourcesPage> {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    'v${nightly.version}',
+                    'v${release.version}',
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
@@ -552,12 +530,12 @@ class _ResourcesPageState extends State<ResourcesPage> {
           const SizedBox(width: 16),
           ElevatedButton(
             onPressed: () =>
-                UpdateService.launchReleasePage(nightly.downloadUrl),
-            child: const Text('Download Nightly'),
+                UpdateService.launchReleasePage(release.downloadUrl),
+            child: Text(isNightly ? 'Download Nightly' : 'Download Update'),
           ),
           const SizedBox(width: 12),
           IconButton(
-            onPressed: () => setState(() => _hideNightlyBanner = true),
+            onPressed: () => setState(() => _hideUpdateBanner = true),
             icon: Icon(Icons.close, color: context.appTextSecondary, size: 20),
             tooltip: 'Dismiss',
           ),
@@ -605,7 +583,7 @@ class _LinkCard extends StatelessWidget {
                 color: context.appTextPrimary,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Expanded(
               child: Text(
                 description,

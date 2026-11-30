@@ -6,11 +6,16 @@ import 'package:provider/provider.dart';
 import 'package:scrcpy_gui_prod/models/color_preset.dart';
 import 'package:scrcpy_gui_prod/services/color_theme_notifier.dart';
 import 'package:scrcpy_gui_prod/widgets/custom_searchbar.dart';
+import 'package:scrcpy_gui_prod/widgets/custom_textinput.dart';
 
 void main() {
   final preset = ColorPreset.fromJson({'name': 'Dark', 'brightness': 'dark'});
 
-  Future<List<String>> pump(WidgetTester tester, {required bool restrict}) async {
+  Future<List<String>> pump(
+    WidgetTester tester, {
+    required bool restrict,
+    List<TextInputFormatter>? inputFormatters,
+  }) async {
     final changes = <String>[];
     await tester.pumpWidget(
       ChangeNotifierProvider<ColorThemeNotifier>(
@@ -23,6 +28,7 @@ void main() {
                 label: 'Format',
                 suggestions: const ['mp4', 'mkv', 'm4a'],
                 restrictToSuggestions: restrict,
+                inputFormatters: inputFormatters,
                 onChanged: changes.add,
                 onClear: () {},
               ),
@@ -46,6 +52,21 @@ void main() {
     final changes = await pump(tester, restrict: false);
     await tester.enterText(find.byType(TextField), '96k');
     expect(changes, ['96k']);
+  });
+
+  testWidgets('input formatters reject invalid typing', (tester) async {
+    final changes = await pump(
+      tester,
+      restrict: false,
+      inputFormatters: CustomTextField.digitsOnly,
+    );
+    await tester.enterText(find.byType(TextField), '120');
+    await tester.enterText(find.byType(TextField), '12a');
+    expect(changes, ['120']);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '120',
+    );
   });
 
   testWidgets('arrow keys and Enter pick an option', (tester) async {

@@ -17,7 +17,6 @@ import '../theme/app_theme_colors.dart';
 /// - Optional hint text for empty state
 /// - Full horizontal expansion with isExpanded
 /// - Custom styling matching app theme
-/// - Optional check icon display
 ///
 /// Example:
 /// ```dart
@@ -42,23 +41,19 @@ class CustomDropdown extends StatelessWidget {
   /// Callback invoked when selection changes
   final Function(String?) onChanged;
 
-  /// Whether to show a check icon for selected item
-  final bool showCheckIcon;
-
   /// Optional placeholder text shown when no value is selected
   final String? hint;
 
   /// Creates a custom dropdown.
   ///
   /// The [label], [value], [items], and [onChanged] parameters are required.
-  /// The [showCheckIcon] defaults to false, and [hint] is optional.
+  /// [hint] is optional.
   const CustomDropdown({
     super.key,
     required this.label,
     required this.value,
     required this.items,
     required this.onChanged,
-    this.showCheckIcon = false,
     this.hint,
   });
 

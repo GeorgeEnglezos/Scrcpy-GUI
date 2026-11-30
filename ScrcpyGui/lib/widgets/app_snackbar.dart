@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/color_preset.dart';
 
 /// Unified feedback colors for the app's snackbars.
 enum AppSnackBarType {
@@ -42,16 +43,22 @@ void showAppSnackBar(
 }) {
   final messenger = ScaffoldMessenger.of(context);
   if (clearFirst) messenger.clearSnackBars();
+  final background = _colorFor(type);
+  final foreground = background == null ? null : onColor(background);
   messenger.showSnackBar(
     SnackBar(
-      content: Text(message),
-      backgroundColor: _colorFor(type),
+      content: Text(message, style: TextStyle(color: foreground)),
+      backgroundColor: background,
       duration: duration,
       // A SnackBar with an action stays until dismissed unless told otherwise.
       persist: false,
       action: actionLabel == null || onAction == null
           ? null
-          : SnackBarAction(label: actionLabel, onPressed: onAction),
+          : SnackBarAction(
+              label: actionLabel,
+              textColor: foreground,
+              onPressed: onAction,
+            ),
     ),
   );
 }

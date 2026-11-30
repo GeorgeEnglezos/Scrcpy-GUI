@@ -7,7 +7,9 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
@@ -23,10 +25,10 @@ class ShellRunner {
     final androidTools = home == null || home.isEmpty
         ? null
         : Platform.isMacOS
-            ? '$home/Library/Android/sdk/platform-tools'
-            : Platform.isLinux
-                ? '$home/Android/Sdk/platform-tools'
-                : null;
+        ? '$home/Library/Android/sdk/platform-tools'
+        : Platform.isLinux
+        ? '$home/Android/Sdk/platform-tools'
+        : null;
     return [
       '/opt/homebrew/bin',
       '/usr/local/bin',
@@ -38,10 +40,10 @@ class ShellRunner {
   /// Environment for Unix child processes with the package-manager and common
   /// system bin directories prepended to PATH.
   static Map<String, String> get _unixEnv => {
-        ...Platform.environment,
-        'PATH':
-            '${_unixExtraBins.join(':')}:/usr/bin:/bin:/usr/sbin:/sbin:${Platform.environment['PATH'] ?? ''}',
-      };
+    ...Platform.environment,
+    'PATH':
+        '${_unixExtraBins.join(':')}:/usr/bin:/bin:/usr/sbin:/sbin:${Platform.environment['PATH'] ?? ''}',
+  };
 
   static bool get _canSpawnHostProcesses =>
       Platform.isLinux && File('/.flatpak-info').existsSync();
@@ -95,8 +97,12 @@ class ShellRunner {
   static Future<bool> hostFileExists(String path) async {
     try {
       if (_canSpawnHostProcesses) {
-        final result =
-            await Process.run('flatpak-spawn', ['--host', 'test', '-f', path]);
+        final result = await Process.run('flatpak-spawn', [
+          '--host',
+          'test',
+          '-f',
+          path,
+        ]);
         return result.exitCode == 0;
       }
       return await File(path).exists();
@@ -137,24 +143,143 @@ class ShellRunner {
     }
   }
 
-  /// Like [runCommand] but keeps stderr and the exit code instead of
-  /// collapsing to stdout. Use when the caller needs to surface or log a
-  /// command's failure detail: scrcpy writes its own errors (e.g. an
-  /// Android 11 audio-capture failure) to stderr, which [runCommand] drops.
-  /// Returns empty output and exitCode -1 on a spawn failure (logged).
-  static Future<({String stdout, String stderr, int exitCode})>
-      runCommandCaptured(String command) async {
-    try {
-      final result = await runShell(command);
+  /// Starts a command *string* through the platform shell without waiting
+  /// for it to exit. Throws when the process cannot be started; otherwise
+  /// the returned future completes with the trimmed output and exit code
+  /// once it exits.
+  ///
+  /// stdin is closed at once: there is no console to answer
+  /// `--pause-on-exit=if-error`, so a failed scrcpy would otherwise wait for
+  /// a key press forever. stdout and stderr are drained as they arrive so a
+  /// chatty process cannot block on a full pipe.
+  ///
+  /// When stderr matches [fatalStderr] and the process is still running
+  /// [fatalGrace] later, it is stopped with [killTree] so the future
+  /// completes with a failure. scrcpy reports some start failures this way
+  /// and then never exits.
+  static Future<Future<({String stdout, String stderr, int exitCode})>>
+  startCaptured(String command, {Pattern? fatalStderr}) async {
+    final (exe, args) = _shellArgv(command);
+    final process = await Process.start(
+      exe,
+      args,
+      environment: _shellEnvironment,
+    );
+    unawaited(process.stdin.close());
+    var exited = false;
+    _capturedShells.add(process.pid);
+    unawaited(
+      process.exitCode.then((_) {
+        exited = true;
+        _capturedShells.remove(process.pid);
+      }),
+    );
+    var fatalSeen = false;
+    final out = _tail(process.stdout);
+    final err = _tail(
+      process.stderr,
+      onData: fatalStderr == null
+          ? null
+          : (kept) {
+              if (fatalSeen || !kept.contains(fatalStderr)) return;
+              fatalSeen = true;
+              Timer(fatalGrace, () {
+                if (!exited) killTree(process);
+              });
+            },
+    );
+    return () async {
+      final exitCode = await process.exitCode;
       return (
-        stdout: result.stdout.toString().trim(),
-        stderr: result.stderr.toString().trim(),
-        exitCode: result.exitCode,
+        stdout: (await out).trim(),
+        stderr: (await err).trim(),
+        exitCode: exitCode,
       );
-    } catch (e) {
-      LogService.error(
-          'ShellRunner/runCommandCaptured', 'Error running command: $e');
-      return (stdout: '', stderr: '', exitCode: -1);
+    }();
+  }
+
+  /// Shells started by [startCaptured] while they run. Their hidden consoles
+  /// are the only ones [sendCtrlBreak] signals.
+  static final Set<int> _capturedShells = {};
+
+  /// Sends Ctrl+Break to the console of [pid] and returns whether it was
+  /// sent. A windowless scrcpy ignores taskkill's close request, and it
+  /// finishes its recording on this signal (recording.md: "interrupt
+  /// recording with Ctrl+C"; Ctrl+C itself can be disabled by inheritance,
+  /// Ctrl+Break cannot). Sent only when that console holds nothing but [pid],
+  /// its own children (scrcpy keeps an adb child) and a shell from
+  /// [startCaptured], so a user's terminal, or this app if it shares the
+  /// console, never receives it. Windows only.
+  static Future<bool> sendCtrlBreak(int pid) async {
+    final allowed = _capturedShells.isEmpty ? '0' : _capturedShells.join(',');
+    // Exit 1: the console is shared with something else. Exit 2: no console.
+    // Otherwise the signal went out (and usually ended this helper too).
+    final script =
+        '''
+\$t = $pid; \$ok = @($allowed)
+Add-Type -Namespace K -Name C -MemberDefinition '
+[DllImport("kernel32.dll")] public static extern bool FreeConsole();
+[DllImport("kernel32.dll")] public static extern bool AttachConsole(uint p);
+[DllImport("kernel32.dll")] public static extern uint GetConsoleProcessList(uint[] l, uint n);
+[DllImport("kernel32.dll")] public static extern bool GenerateConsoleCtrlEvent(uint e, uint g);'
+[K.C]::FreeConsole() | Out-Null
+if (-not [K.C]::AttachConsole(\$t)) { exit 2 }
+\$l = [uint32[]]::new(64); \$n = [K.C]::GetConsoleProcessList(\$l, 64)
+if (\$n -lt 1) { exit 1 }
+foreach (\$p in \$l[0..(\$n - 1)]) {
+  if (\$p -eq \$PID -or \$p -eq \$t -or \$ok -contains \$p) { continue }
+  if ((Get-CimInstance Win32_Process -Filter "ProcessId=\$p").ParentProcessId -ne \$t) { exit 1 }
+}
+[K.C]::GenerateConsoleCtrlEvent(1, 0) | Out-Null
+''';
+    final utf16 = Uint8List(script.length * 2);
+    for (var i = 0; i < script.length; i++) {
+      utf16[2 * i] = script.codeUnitAt(i) & 0xff;
+      utf16[2 * i + 1] = script.codeUnitAt(i) >> 8;
+    }
+    final result = await run('powershell', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-EncodedCommand',
+      base64Encode(utf16),
+    ]);
+    return result.exitCode != 1 && result.exitCode != 2;
+  }
+
+  /// Drains [stream] and keeps only its last 64 K characters; a long mirror
+  /// session would otherwise hold all of its output until exit, and the
+  /// errors that matter are at the end.
+  static Future<String> _tail(
+    Stream<List<int>> stream, {
+    void Function(String kept)? onData,
+  }) async {
+    const maxKept = 64 * 1024;
+    var kept = '';
+    await for (final chunk in stream.transform(systemEncoding.decoder)) {
+      kept += chunk;
+      if (kept.length > maxKept) kept = kept.substring(kept.length - maxKept);
+      onData?.call(kept);
+    }
+    return kept;
+  }
+
+  /// How long [startCaptured] waits after a fatal stderr line before it
+  /// stops the process.
+  @visibleForTesting
+  static Duration fatalGrace = const Duration(seconds: 2);
+
+  /// Stops a process started by [startCaptured]. Replaced in tests so they
+  /// never run taskkill.
+  @visibleForTesting
+  static void Function(Process process) killTree = killProcessTree;
+
+  /// Stops [process] and everything it started. On Windows it is `cmd /c`,
+  /// and killing cmd alone leaves scrcpy running.
+  static void killProcessTree(Process process) {
+    if (Platform.isWindows) {
+      unawaited(run('taskkill', ['/F', '/T', '/PID', '${process.pid}']));
+    } else {
+      process.kill();
     }
   }
 
@@ -164,22 +289,29 @@ class ShellRunner {
   /// commands (favorites, the Home command) and Unix `ps | grep` pipelines.
   /// Everything else should use [run]; the argv primitive has no quoting
   /// rules to get wrong.
-  static Future<ProcessResult> runShell(String command) async {
-    if (Platform.isWindows) {
-      return Process.run('cmd', ['/c', ...tokenizeCommand(command)]);
-    }
-    if (_canSpawnHostProcesses) {
-      return Process.run('flatpak-spawn', ['--host', 'bash', '-c', command]);
-    }
-    return Process.run('bash', ['-c', command], environment: _unixEnv);
+  static Future<ProcessResult> runShell(String command) {
+    final (exe, args) = _shellArgv(command);
+    return Process.run(exe, args, environment: _shellEnvironment);
   }
+
+  /// The executable and argv that run [command] in the platform shell.
+  static (String, List<String>) _shellArgv(String command) {
+    if (Platform.isWindows) return ('cmd', ['/c', ...tokenizeCommand(command)]);
+    if (_canSpawnHostProcesses) {
+      return ('flatpak-spawn', ['--host', 'bash', '-c', command]);
+    }
+    return ('bash', ['-c', command]);
+  }
+
+  static Map<String, String>? get _shellEnvironment =>
+      Platform.isWindows || _canSpawnHostProcesses ? null : _unixEnv;
 
   /// Splits a command string into argv tokens, respecting double-quoted
   /// segments so values with spaces stay together.
   ///
   /// Only needed where a command *string* meets a Windows process spawn:
-  /// [runShell] and [runCommandInNewTerminal]. Argv-based callers use [run]
-  /// and never tokenize.
+  /// [runShell], [startCaptured] and [runCommandInNewTerminal]. Argv-based
+  /// callers use [run] and never tokenize.
   ///
   /// On Windows we must NOT pass the whole command as a single string to
   /// `cmd /c "<string>"`: that string is parsed twice (once by cmd, once by
@@ -264,10 +396,10 @@ class ShellRunner {
   static Future<bool> runCommandInNewTerminal(String command) async {
     try {
       if (Platform.isMacOS) {
-        final result = await Process.run(
-          'osascript',
-          ['-e', macTerminalDoScript(command)],
-        );
+        final result = await Process.run('osascript', [
+          '-e',
+          macTerminalDoScript(command),
+        ]);
         if (result.exitCode != 0) {
           LogService.warning(
             'ShellRunner/runCommandInNewTerminal',
@@ -315,9 +447,11 @@ class ShellRunner {
         stderr.write('[PID ${process.pid}] $data');
       });
 
-      unawaited(process.exitCode.then((_) {
-        _runningProcesses.remove(process.pid);
-      }));
+      unawaited(
+        process.exitCode.then((_) {
+          _runningProcesses.remove(process.pid);
+        }),
+      );
       return true;
     } catch (e) {
       LogService.error(
@@ -420,7 +554,7 @@ class ShellRunner {
     LogService.debug(
       'ShellRunner/_startLinuxTerminal',
       'Starting Linux terminal. hostSpawn=$_canSpawnHostProcesses '
-      'command="$shellCommand"',
+          'command="$shellCommand"',
     );
     final terminalCmd = await _findLinuxTerminalCommand();
     if (terminalCmd == null) {
@@ -493,8 +627,8 @@ class ShellRunner {
       LogService.debug(
         'ShellRunner/_isCommandAvailable',
         'Command lookup "$cmd" exit=${result.exitCode} '
-        'stdout="${result.stdout.toString().trim()}" '
-        'stderr="${result.stderr.toString().trim()}"',
+            'stdout="${result.stdout.toString().trim()}" '
+            'stderr="${result.stderr.toString().trim()}"',
       );
       return result.exitCode == 0;
     } catch (e) {

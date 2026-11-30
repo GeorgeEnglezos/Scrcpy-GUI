@@ -6,6 +6,7 @@ library;
 import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'app_icon_cache.dart';
+import 'log_service.dart';
 
 /// One folder of script files (the root of the scripts directory or a
 /// subdirectory).
@@ -75,6 +76,67 @@ class ScriptRepository {
       changed = true;
     }
     return changed;
+  }
+
+  /// Renames [file] to [newBaseName] (keeping its extension) and writes
+  /// [content]. Returns null, touching nothing, when another file already has
+  /// that name. A change of letter case only is a rename of the same file.
+  static Future<File?> saveScript(
+    File file,
+    String newBaseName,
+    String content,
+  ) async {
+    final targetPath = p.join(
+      p.dirname(file.path),
+      '$newBaseName${p.extension(file.path)}',
+    );
+    var target = file;
+    if (targetPath != file.path) {
+      // Only Linux file systems are case-sensitive; elsewhere a.sh and A.sh
+      // are one file.
+      final sameFile = Platform.isLinux
+          ? targetPath == file.path
+          : targetPath.toLowerCase() == file.path.toLowerCase();
+      if (!sameFile && await File(targetPath).exists()) return null;
+      target = await file.rename(targetPath);
+    }
+    await target.writeAsString(content);
+    return target;
+  }
+
+  /// Copies the script files in [paths] into [directory]. Files that are not
+  /// scripts or already exist there are skipped; failures are listed in
+  /// errors.
+  static Future<({int copied, int skipped, List<String> errors})>
+  copyIntoFolder(List<String> paths, String directory) async {
+    var copied = 0;
+    var skipped = 0;
+    final errors = <String>[];
+    for (final filePath in paths) {
+      final fileName = p.basename(filePath);
+      try {
+        final targetPath = p.join(directory, fileName);
+        if (!isScriptFile(filePath) || await File(targetPath).exists()) {
+          skipped++;
+          continue;
+        }
+        final source = File(filePath);
+        if (!await source.exists()) {
+          errors.add('File not found: $fileName');
+          continue;
+        }
+        await source.copy(targetPath);
+        copied++;
+      } catch (e) {
+        LogService.error(
+          'ScriptRepository/copyIntoFolder',
+          'Error copying $fileName',
+          err: e,
+        );
+        errors.add('Error copying $fileName: $e');
+      }
+    }
+    return (copied: copied, skipped: skipped, errors: errors);
   }
 
   /// Scans [directory] for script files: root files first, then one group

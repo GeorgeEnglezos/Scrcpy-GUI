@@ -2,8 +2,8 @@
 ///
 /// Resolve scrcpy, choose directories, set up app icons, pick the appearance.
 /// The app-icons step only appears while a device is connected, since it can do
-/// nothing without one, so the wizard is three steps or four. Skippable at every
-/// step, and both Skip and Finish mark setup complete so it does not reopen.
+/// nothing without one, so the wizard is three steps or four. "Skip setup" on
+/// every step and Finish both mark setup complete so it does not reopen.
 library;
 
 import 'dart:io';
@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../models/package_commands.dart';
 import '../models/settings_model.dart';
 import '../services/adb_service.dart';
 import '../services/app_directories.dart';
@@ -20,6 +21,7 @@ import '../services/app_icon_cache.dart';
 import '../services/app_icon_controller.dart';
 import '../services/color_theme_notifier.dart';
 import '../services/device_manager_service.dart';
+import '../services/icon_fetch_strategy.dart';
 import '../services/log_service.dart';
 import '../services/shell_runner.dart';
 import '../services/update_service.dart';
@@ -31,20 +33,12 @@ import 'custom_dropdown.dart';
 import 'directory_row.dart';
 import 'icon_fetch_method_picker.dart';
 import 'ui_scale_dropdown.dart';
+import '../theme/app_constants.dart';
 
 /// Where step 1 sends a user who has no scrcpy yet. The /latest redirect means
 /// this never needs updating when scrcpy releases.
 const kScrcpyReleasesUrl =
     'https://github.com/Genymobile/scrcpy/releases/latest';
-
-/// The host platform, as far as the install hint is concerned.
-enum HostOs { windows, macos, linux }
-
-HostOs get currentHostOs => Platform.isWindows
-    ? HostOs.windows
-    : Platform.isMacOS
-        ? HostOs.macos
-        : HostOs.linux;
 
 /// Package-manager commands that install scrcpy, plus a caveat to show under
 /// them.
@@ -72,37 +66,36 @@ class ScrcpyInstallHint {
   String get copyText => commands.join('\n');
 }
 
-/// Install commands for [os], copied verbatim from `Official-docs/`.
-///
-/// Taken from the docs rather than from memory, which matters here: upstream
-/// strikes through both the Debian/Ubuntu apt package and the snap as obsolete
-/// versions, so neither is offered. WinGet's flag is `--exact`, not `--id`.
+/// The recommended install for [os], read from [packageCommands] so the
+/// wizard and the Resources page offer the same commands.
 ScrcpyInstallHint scrcpyInstallHint(HostOs os) {
+  String recommended(InstallTool tool) =>
+      packageCommandsFor(os, tool).first.install;
   switch (os) {
     case HostOs.windows:
-      return const ScrcpyInstallHint(
-        commands: ['winget install --exact Genymobile.scrcpy'],
+      final command = recommended(InstallTool.scrcpy);
+      return ScrcpyInstallHint(
+        commands: [command],
         note: 'WinGet installs adb alongside scrcpy.',
-        runnable: 'winget install --exact Genymobile.scrcpy',
+        runnable: command,
       );
     case HostOs.macos:
-      return const ScrcpyInstallHint(
-        commands: [
-          'brew install scrcpy',
-          'brew install --cask android-platform-tools',
-        ],
+      final commands = [
+        recommended(InstallTool.scrcpy),
+        recommended(InstallTool.adb),
+      ];
+      return ScrcpyInstallHint(
+        commands: commands,
         note: 'The second line installs adb, which scrcpy needs on PATH.',
-        runnable:
-            'brew install scrcpy && brew install --cask android-platform-tools',
+        runnable: commands.join(' && '),
       );
     case HostOs.linux:
-      return const ScrcpyInstallHint(
-        commands: [
-          'pacman -S scrcpy',
-          'dnf copr enable zeno/scrcpy && dnf install scrcpy',
-        ],
-        note: 'One line per distribution, Arch then Fedora, so copy the one '
-            'that matches yours rather than running both. On Debian and '
+      final options = packageCommandsFor(os, InstallTool.scrcpy);
+      return ScrcpyInstallHint(
+        commands: [for (final c in options) c.install],
+        note: 'One line per distribution '
+            '(${options.map((c) => c.label).join(', ')}), so copy the one '
+            'that matches yours rather than running them all. On Debian and '
             'Ubuntu the apt package is obsolete upstream, so use the manual '
             'download instead.',
       );
@@ -188,7 +181,8 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
   /// version.
   bool _pinnedDirHasScrcpy = false;
 
-  /// scrcpy is usable either from PATH or from a directory that still has it.
+  /// scrcpy is usable from the configured directory, or from PATH when none
+  /// is set.
   bool get _scrcpyResolved => _scrcpyOnPath || _pinnedDirHasScrcpy;
 
   @override
@@ -206,8 +200,8 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
     if (!pinned) await _checkAdb();
   }
 
-  /// Finds scrcpy by every means available, in order of cost: PATH, then the
-  /// configured directory, then a search of the places a package manager
+  /// Finds scrcpy by every means available, in order of cost: the configured
+  /// directory (or PATH when none is set), then a search of the places a package manager
   /// installs it. Returns whether it pinned a directory.
   ///
   /// Opening the wizard and the Check for installation button both run this.
@@ -216,20 +210,19 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
   /// already running holds the PATH it launched with, and WinGet stamps the
   /// version into the directory it puts on PATH.
   Future<bool> _resolveScrcpy() async {
-    final onPath = await AdbService.isScrcpyOnPath();
     final directory = _settings.scrcpyDirectory;
-    // Verified, never assumed: the path is a string in a settings file and the
+    // The same rule as Home: a configured folder is what runs, so PATH only
+    // counts when none is set. The folder is verified, never assumed: the
     // executable can be deleted or upgraded out from under it.
-    final pinnedValid =
-        directory.isNotEmpty && await AdbService.hasScrcpyIn(directory);
+    final available = await AdbService.scrcpyAvailable(directory);
     if (!mounted) return false;
     setState(() {
-      _scrcpyOnPath = onPath;
-      _pinnedDirHasScrcpy = pinnedValid;
+      _scrcpyOnPath = directory.isEmpty && available;
+      _pinnedDirHasScrcpy = directory.isNotEmpty && available;
       _scrcpyChecked = true;
     });
 
-    if (onPath || pinnedValid) return false;
+    if (available) return false;
 
     final found = await AdbService.findScrcpyDirectory();
     if (!mounted || found == null) return false;
@@ -281,7 +274,7 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
 
   Future<void> _save() => widget.onSave(_settings);
 
-  /// Closes the wizard, recording that setup is done. Skip and Finish both
+  /// Closes the wizard, recording that setup is done. Skip setup and Finish both
   /// land here: a user who dismissed it does not want it back next launch.
   Future<void> _close() async {
     final navigator = Navigator.of(context);
@@ -387,13 +380,9 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
         child: SingleChildScrollView(child: _buildStepBody(step, deviceId)),
       ),
       actions: [
-        // Skips this step only, never the wizard. Hidden on the last step,
-        // where skipping and finishing would be the same action.
-        if (!isLastStep)
-          TextButton(
-            onPressed: () => setState(() => _step = steps[index + 1]),
-            child: const Text('Skip this step'),
-          ),
+        // No per-step skip: every step saves as the user changes it, so Next
+        // already moves on without requiring anything.
+        TextButton(onPressed: _close, child: const Text('Skip setup')),
         if (index > 0)
           TextButton(
             onPressed: () => setState(() => _step = steps[index - 1]),
@@ -457,8 +446,8 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
           _statusLine(
             Icons.error_outline,
             AppColors.error,
-            'scrcpy is not on your system PATH. Download it, or choose the '
-            'folder holding a copy you already have.',
+            '${_settings.scrcpyDirectory.isEmpty ? 'scrcpy is not on your system PATH' : 'scrcpy is not in ${_settings.scrcpyDirectory}'}. '
+            'Download it, or choose the folder holding a copy you already have.',
           ),
           const SizedBox(height: 16),
           _buildInstallPanel(),
@@ -483,7 +472,7 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
     final scrcpyDirError = _scrcpyDirError;
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         border: Border.all(color: context.appDivider),
         borderRadius: BorderRadius.circular(10),
@@ -501,18 +490,18 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
                 'Install scrcpy',
                 style: TextStyle(
                   color: context.appTextPrimary,
-                  fontSize: 15,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           _optionLabel('Option 1: Manual download'),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           _hint('Grab the latest release, extract it, then point the folder '
               'below at it.'),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
             child: ElevatedButton.icon(
@@ -545,10 +534,10 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
           _optionLabel('Option 2: Run a command'),
           const SizedBox(height: 8),
           _buildCommandBlock(hint),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           _hint(hint.note),
           if (runnable != null) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             // Wrap, not Row: the two labels together outgrow the panel at this
             // dialog width, and they would again in a longer translation.
             Wrap(
@@ -620,10 +609,9 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
           Expanded(
             child: SelectableText(
               hint.copyText,
-              style: TextStyle(
+              style: kMonoStyle.copyWith(
                 color: context.appTextPrimary,
-                fontFamily: 'monospace',
-                fontSize: 12.5,
+                fontSize: 13,
                 height: 1.5,
               ),
             ),
@@ -728,9 +716,19 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
             child: ElevatedButton.icon(
               onPressed: () => _loadApps(deviceId),
               icon: const Icon(Icons.download_rounded, size: 18),
-              label: Text('Load apps with ${iconFetchMethodName(method)}'),
+              label: Text(
+                method == IconFetchMethod.helperApk
+                    ? 'Install helper app and load apps'
+                    : 'Load apps with ${iconFetchMethodName(method)}',
+              ),
             ),
           ),
+          if (method == IconFetchMethod.helperApk) ...[
+            const SizedBox(height: 8),
+            Center(
+              child: _hint('This installs a small helper app on your phone.'),
+            ),
+          ],
           if (_appsLoaded) ...[
             const SizedBox(height: 12),
             _statusLine(
@@ -845,7 +843,7 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, color: color, size: 18),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,

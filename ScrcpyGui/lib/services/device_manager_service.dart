@@ -33,21 +33,40 @@ class DeviceManagerService extends ChangeNotifier {
   /// Static to allow access without service instance reference.
   static final Map<String, PhoneInfoModel> devicesInfo = {};
 
+  /// Lists devices and fetches one device's packages and codecs. Injectable
+  /// so tests run without adb.
+  DeviceManagerService({
+    Future<List<AdbDevice>> Function()? listDevices,
+    Future<PhoneInfoModel> Function(String deviceId)? fetchDeviceInfo,
+  })  : _listDevices = listDevices ?? AdbService.adbDevices,
+        _fetchDeviceInfo = fetchDeviceInfo ?? _fetchFromAdb;
+
+  final Future<List<AdbDevice>> Function() _listDevices;
+  final Future<PhoneInfoModel> Function(String deviceId) _fetchDeviceInfo;
+
   /// Polling timer for device detection (runs every 2 seconds)
   Timer? _pollingTimer;
 
-  /// Last known list of connected devices (for change detection)
-  List<String> _lastConnectedDevices = [];
+  /// Guards against overlapping polls: loading a device takes longer than
+  /// the 2 second interval.
+  bool _checking = false;
+
+  /// Every device adb lists, unusable (unauthorized, offline) ones included.
+  List<AdbDevice> _devices = [];
+  List<AdbDevice> get devices => List.unmodifiable(_devices);
+
+  /// False until the first `adb devices` call has answered.
+  bool _devicesLoaded = false;
+  bool get devicesLoaded => _devicesLoaded;
 
   /// Internal selected device ID (null if none selected)
   String? _selectedDevice;
 
-  /// Value notifier for selected device changes
-  ///
-  /// Allows widgets to listen to device selection changes without
-  /// rebuilding the entire widget tree. Used in conjunction with
-  /// ChangeNotifier for flexible state management.
-  final ValueNotifier<String?> selectedDeviceNotifier = ValueNotifier(null);
+  /// Fires when the selected device changes, and again when the selected
+  /// device's packages and codecs have been (re)loaded, so panels re-read
+  /// [devicesInfo] after an unauthorized phone is accepted.
+  ValueNotifier<String?> get selectedDeviceNotifier => _selectedNotifier;
+  final _selectedNotifier = _SelectedDeviceNotifier();
 
   /// Increments whenever a device's package list is refetched. Listeners
   /// (e.g. the App Drawer) can subscribe to know when the cached
@@ -70,105 +89,119 @@ class DeviceManagerService extends ChangeNotifier {
     }
   }
 
-  /// Initialize the device manager service
+  /// Why the device [serial] cannot be used yet (unauthorized, offline), or
+  /// null when it is ready or unknown.
+  String? blockedReason(String? serial) {
+    for (final device in _devices) {
+      if (device.serial == serial) return device.blockedReason;
+    }
+    return null;
+  }
+
+  /// Why [command] cannot run on [serial] now, or null when it can. With no
+  /// device listed scrcpy prints "Could not find any ADB device" and never
+  /// exits, unless the command picks its own device. Says nothing while the
+  /// first device check is still running.
+  String? runBlockedReason(String? serial, String command) {
+    if (_devicesLoaded &&
+        _devices.isEmpty &&
+        !AdbService.hasDeviceSelector(command)) {
+      return 'No device connected';
+    }
+    return blockedReason(serial);
+  }
+
+  /// Starts device detection: checks once right away, then every 2 seconds.
   ///
-  /// Sets up automatic device polling and loads information for any
-  /// currently connected devices.
-  ///
-  /// Call this method once during app startup (typically in main()).
-  ///
-  /// Workflow:
-  /// 1. Loads data for all currently connected devices
-  /// 2. Starts a periodic timer (2-second interval) to check for device changes
-  ///
-  /// Example:
-  /// ```dart
-  /// final deviceManager = DeviceManagerService();
-  /// await deviceManager.initialize();
-  /// ```
+  /// Call once during app startup without awaiting it; the window must not
+  /// wait for adb. Listeners are notified as devices and their data arrive.
   Future<void> initialize() async {
-    await _loadDevicesOnce();
+    await refreshDevices();
 
     _pollingTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
-      await _checkDeviceChanges();
+      await refreshDevices();
     });
   }
 
-  /// Load data for currently connected devices at boot
-  ///
-  /// Called once during [initialize] to populate device information
-  /// for all devices connected at app startup.
-  ///
-  /// If devices are found and no device is selected, automatically
-  /// selects the first device.
-  Future<void> _loadDevicesOnce() async {
-    final devices = await AdbService.adbDevices();
+  /// Picks up connected, removed and changed (e.g. unauthorized to ready)
+  /// devices. Data is loaded only for ready devices; an unusable device stays
+  /// listed but has no [devicesInfo] entry.
+  @visibleForTesting
+  Future<void> refreshDevices() async {
+    if (_checking) return;
+    _checking = true;
+    try {
+      final devices = await _listDevices();
+      final previous = {for (final d in _devices) d.serial: d};
+      final unchanged = _devicesLoaded &&
+          devices.length == previous.length &&
+          devices.every((d) =>
+              previous[d.serial]?.state == d.state &&
+              previous[d.serial]?.model == d.model);
+      if (unchanged) return;
 
-    for (var deviceId in devices) {
-      await _loadDeviceData(deviceId);
-    }
+      final serials = devices.map((d) => d.serial).toSet();
+      for (final serial in previous.keys.where((s) => !serials.contains(s))) {
+        LogService.info('DeviceManagerService/refresh', 'Device disconnected: ${LogService.sanitizeDevice(serial)}');
+        devicesInfo.remove(serial);
+      }
 
-    _lastConnectedDevices = devices;
+      _devices = devices;
+      _devicesLoaded = true;
+      notifyListeners();
 
-    // Set selectedDevice if any device is connected
-    if (devices.isNotEmpty && selectedDevice == null) {
-      selectedDevice = devices.first;
+      for (final device in devices) {
+        final wasReady = previous[device.serial]?.isReady ?? false;
+        if (!device.isReady) {
+          devicesInfo.remove(device.serial);
+        } else if (!wasReady) {
+          LogService.info('DeviceManagerService/refresh', 'Device connected: ${LogService.sanitizeDevice(device.serial)}');
+          await _loadDeviceData(device.serial);
+        }
+      }
+
+      // Selected after the data loads, so panels find it on the first event.
+      if (!serials.contains(selectedDevice)) {
+        final ready = devices.where((d) => d.isReady);
+        selectedDevice = ready.isNotEmpty
+            ? ready.first.serial
+            : (devices.isNotEmpty ? devices.first.serial : null);
+      }
+    } finally {
+      _checking = false;
     }
   }
 
-  /// Check for newly connected or removed devices
-  ///
-  /// Called periodically by the polling timer to detect device changes.
-  ///
-  /// New device workflow:
-  /// 1. Loads device data (packages, codecs)
-  /// 2. Logs connection in debug output
-  /// 3. Auto-selects device if none currently selected
-  ///
-  /// Removed device workflow:
-  /// 1. Removes device from [devicesInfo] cache
-  /// 2. If removed device was selected, switches to first available device or null
-  ///
-  /// Always calls [notifyListeners] at the end to update UI.
-  Future<void> _checkDeviceChanges() async {
-    final devices = await AdbService.adbDevices();
-
-    final newDevices = devices.where((d) => !_lastConnectedDevices.contains(d)).toList();
-    final removedDevices = _lastConnectedDevices.where((d) => !devices.contains(d)).toList();
-
-    if (newDevices.isEmpty && removedDevices.isEmpty) return;
-
-    for (final deviceId in newDevices) {
-      LogService.info('DeviceManagerService/refresh', 'Device connected: ${LogService.sanitizeDevice(deviceId)}');
-      await _loadDeviceData(deviceId);
-      selectedDevice ??= deviceId;
+  /// Fetches packages and codecs for [deviceId] and caches them. A phone
+  /// that does not answer within 30 seconds is logged and keeps whatever it
+  /// had (nothing on a first load), so one hanging `adb shell` cannot stop
+  /// device detection.
+  Future<void> _loadDeviceData(String deviceId) async {
+    try {
+      devicesInfo[deviceId] = await _fetchDeviceInfo(deviceId)
+          .timeout(const Duration(seconds: 30));
+    } catch (e) {
+      LogService.error(
+        'DeviceManagerService/loadDeviceData',
+        'Could not load data for ${LogService.sanitizeDevice(deviceId)}: $e',
+      );
+      return;
     }
-
-    for (final deviceId in removedDevices) {
-      LogService.info('DeviceManagerService/refresh', 'Device disconnected: ${LogService.sanitizeDevice(deviceId)}');
-      devicesInfo.remove(deviceId);
-      if (selectedDevice == deviceId) {
-        selectedDevice = devices.isNotEmpty ? devices.first : null;
-      }
-    }
-
-    _lastConnectedDevices = devices;
+    packagesReloadedTick.value++;
+    if (deviceId == selectedDevice) _selectedNotifier.refresh();
     notifyListeners();
   }
 
-  /// Load packages, audio, video codecs for a specific device
-  ///
-  /// Retrieves and caches comprehensive device information:
-  /// - User-installed packages (via ADB)
-  /// - Package display labels (app names)
-  /// - Video codecs and encoders (via scrcpy)
-  /// - Audio codecs and encoders (via scrcpy)
-  ///
-  /// [deviceId] The device ID to load data for
-  ///
-  /// Stores the result in [devicesInfo] and calls [notifyListeners].
-  /// Logs completion timestamp in debug mode.
-  Future<void> _loadDeviceData(String deviceId) async {
+  /// Queries the phone again for [deviceId]'s packages and codecs, bypassing
+  /// the cache. Does nothing for a device that is not ready.
+  Future<void> reloadDevice(String deviceId) async {
+    if (blockedReason(deviceId) != null) return;
+    await _loadDeviceData(deviceId);
+  }
+
+  /// Retrieves user-installed packages, their known labels and the video and
+  /// audio encoders of [deviceId].
+  static Future<PhoneInfoModel> _fetchFromAdb(String deviceId) async {
     final includeSystemApps =
         SettingsService.currentAppDrawerSettings?.includeSystemApps ?? false;
     final packages = await AdbService.listPackages(
@@ -180,7 +213,7 @@ class DeviceManagerService extends ChangeNotifier {
     final cachedLabels = await AppIconCache.loadCachedLabels();
 
     // We construct the labels Map but we do NOT fetch anything via the network
-    // or cache files here. It just initializes with known labels or empty mappings 
+    // or cache files here. It just initializes with known labels or empty mappings
     // to allow the UI to quickly display package paths while it asks AppIconService to resolve the real labels.
     final Map<String, String> packageLabels = {
       for (var pkg in packages)
@@ -188,19 +221,14 @@ class DeviceManagerService extends ChangeNotifier {
     };
 
     final rawEncoders = await AdbService.loadScrcpyEncoders(deviceId: deviceId);
-    final videoCodecsEncoders = AdbService.parseVideoEncoders(rawEncoders);
-    final audioCodecsEncoders = AdbService.parseAudioEncoders(rawEncoders);
 
-    devicesInfo[deviceId] = PhoneInfoModel(
+    return PhoneInfoModel(
       deviceId: deviceId,
       packages: packages,
       packageLabels: packageLabels,
-      audioCodecs: audioCodecsEncoders,
-      videoCodecs: videoCodecsEncoders,
+      audioCodecs: AdbService.parseAudioEncoders(rawEncoders),
+      videoCodecs: AdbService.parseVideoEncoders(rawEncoders),
     );
-
-    packagesReloadedTick.value++;
-    notifyListeners();
   }
 
   /// Refetch package + codec data for every currently connected device.
@@ -210,8 +238,8 @@ class DeviceManagerService extends ChangeNotifier {
   /// selected one, keeps the per-device cache in [devicesInfo] consistent
   /// so switching to another device doesn't surface a stale package list.
   Future<void> reloadAllDevices() async {
-    for (final deviceId in _lastConnectedDevices) {
-      await _loadDeviceData(deviceId);
+    for (final device in _devices.where((d) => d.isReady)) {
+      await _loadDeviceData(device.serial);
     }
   }
 
@@ -241,4 +269,11 @@ class DeviceManagerService extends ChangeNotifier {
     packagesReloadedTick.dispose();
     super.dispose();
   }
+}
+
+/// A [ValueNotifier] that can also re-notify without a value change.
+class _SelectedDeviceNotifier extends ValueNotifier<String?> {
+  _SelectedDeviceNotifier() : super(null);
+
+  void refresh() => notifyListeners();
 }

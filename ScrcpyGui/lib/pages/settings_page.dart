@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../widgets/app_snackbar.dart';
 import 'package:multi_dropdown/multi_dropdown.dart';
 import '../models/settings_model.dart';
+import '../services/adb_service.dart';
 import '../services/log_service.dart';
 import '../services/settings_service.dart';
 import '../services/shell_runner.dart';
@@ -25,6 +26,16 @@ import '../services/app_icon_controller.dart';
 import '../services/app_directories.dart';
 import '../services/app_icon_cache.dart';
 import '../services/device_manager_service.dart';
+import '../widgets/confirm_destructive.dart';
+
+/// Home panel titles by panel id. The `displayName` stored in settings is
+/// left as it is in the file and not shown, so old files need no change.
+final _panelTitles = {
+  for (final panel in buildDefaultPanels()) panel.id: panel.displayName,
+};
+
+/// The Command panel holds Run, so it cannot be hidden.
+const _alwaysShownPanelId = 'actions';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -135,6 +146,29 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  /// Accepts only a folder that contains scrcpy, keeping the old value
+  /// otherwise: adb is resolved from the same folder, so a wrong one breaks
+  /// both.
+  Future<void> _pickScrcpyDirectory() async {
+    final result = await FilePicker.platform.getDirectoryPath();
+    if (result == null) return;
+    final found = await AdbService.hasScrcpyIn(result);
+    if (!mounted) return;
+    if (!found) {
+      final exeName = Platform.isWindows ? 'scrcpy.exe' : 'scrcpy';
+      showAppSnackBar(
+        context,
+        'No $exeName in that folder.',
+        type: AppSnackBarType.error,
+      );
+      return;
+    }
+    setState(() {
+      _settings = _settings.copyWith(scrcpyDirectory: result);
+    });
+    await _saveSettings();
+  }
+
   /// Points the icon cache at a new location, bringing the existing icons and
   /// labels along.
   ///
@@ -232,68 +266,34 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _showResetPanelLayoutConfirmation() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: context.appSurface,
-        title: Text(
-          'Reset panel layout?',
-          style: TextStyle(color: context.appTextPrimary),
-        ),
-        content: Text(
-          'Puts the home page panels back to their default order, visibility, full width, and lock expanded.\n\nNothing else changes: directories, appearance, app drawer, and every other setting stay as they are.\n\nThis action cannot be undone.',
-          style: TextStyle(color: context.appTextSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: AppTheme.destructiveFilled,
-            child: const Text('Reset Panel Layout'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDestructive(
+      context,
+      title: 'Reset panel layout?',
+      message:
+          'Puts the home page panels back to their default order, visibility, full width, and lock expanded, and shows every hidden option in its built-in order.\n\nNothing else changes: directories, appearance, app drawer, and every other setting stay as they are.\n\nThis action cannot be undone.',
+      action: 'Reset Panel Layout',
     );
 
-    if (confirmed == true) {
+    if (confirmed) {
       await _settingsService.resetPanelLayout();
       await _loadSettings();
     }
   }
 
   Future<void> _showResetAllSettingsConfirmation() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: context.appSurface,
-        title: Text(
-          'Reset everything to defaults?',
-          style: TextStyle(color: context.appTextPrimary),
-        ),
-        content: Text(
+    final confirmed = await confirmDestructive(
+      context,
+      title: 'Reset everything to defaults?',
+      message:
           'Puts the whole app back to how it was on a fresh install:\n• Panel layout\n• Directory paths (folders and their files are kept)\n• Appearance (theme and UI scale)\n• Functionality preferences and boot tab\n• App drawer settings\n\nThis action cannot be undone.',
-          style: TextStyle(color: context.appTextSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: AppTheme.destructiveFilled,
-            child: const Text('Reset Everything'),
-          ),
-        ],
-      ),
+      action: 'Reset Everything',
     );
 
-    if (confirmed == true) {
+    if (confirmed) {
       await _settingsService.resetAllSettings();
       await _loadSettings();
+      if (!mounted) return;
+      context.read<ColorThemeNotifier>().setPreset(_settings.colorPreset);
     }
   }
 
@@ -419,7 +419,9 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         children: [
           CustomCheckbox(
-            label: 'Open CMD windows for scrcpy commands',
+            label: 'Open a terminal window for each scrcpy command',
+            tooltip:
+                'Off: scrcpy runs in the background and errors are shown in the app.',
             value: _settings.openCmdWindows,
             onChanged: (value) {
               setState(() {
@@ -431,6 +433,8 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 16),
           CustomCheckbox(
             label: 'Show Scripts tab',
+            tooltip:
+                'Shows the Scripts tab in the sidebar when on, hides it when off.',
             value: _settings.showBatFilesTab,
             onChanged: (value) {
               final resetBootTab =
@@ -449,6 +453,8 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 16),
           CustomCheckbox(
             label: 'Show App Drawer tab',
+            tooltip:
+                'Shows the App Drawer tab in the sidebar when on, hides it when off.',
             value: _settings.showAppDrawerTab,
             onChanged: (value) {
               final resetBootTab = !value && _settings.bootTab == 'App Drawer';
@@ -464,6 +470,8 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 16),
           CustomCheckbox(
             label: 'Show manual IP input (for wireless debugging)',
+            tooltip:
+                'Shows a field on Home to type a phone IP address when on, hides it when off.',
             value: _settings.showManualIpInput,
             onChanged: (value) {
               setState(() {
@@ -475,6 +483,8 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 16),
           CustomCheckbox(
             label: 'Check for updates on startup',
+            tooltip:
+                'Looks for a new version each time the app starts when on, never checks by itself when off.',
             value: _settings.checkForUpdatesOnStartup,
             onChanged: (value) {
               setState(() {
@@ -486,6 +496,8 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 16),
           CustomCheckbox(
             label: 'Enable logging',
+            tooltip:
+                'Records what the app does in log files and shows the Logs tab when on, records nothing when off.',
             value: _settings.loggingEnabled,
             onChanged: (value) async {
               setState(() {
@@ -581,7 +593,9 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         children: [
           CustomCheckbox(
-            label: 'Auto-group apps by Android category',
+            label: 'Group apps by Android category',
+            tooltip:
+                'Uses the category each app declares. Some apps declare an unexpected one.',
             value: context
                 .read<AppIconController>()
                 .appDrawerSettings
@@ -625,38 +639,20 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 OutlinedButton.icon(
                   onPressed: () async {
-                    final confirmed = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        backgroundColor: context.appSurface,
-                        title: Text(
-                          'Clear Internal Cache?',
-                          style: TextStyle(color: context.appTextPrimary),
-                        ),
-                        content: Text(
+                    final confirmed = await confirmDestructive(
+                      context,
+                      title: 'Clear Internal Cache?',
+                      message:
                           'This will delete all locally cached app icons and labels. You will need to scrape again to restore them.',
-                          style: TextStyle(color: context.appTextSecondary),
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(ctx).pop(false),
-                            child: const Text('Cancel'),
-                          ),
-                          ElevatedButton(
-                            onPressed: () => Navigator.of(ctx).pop(true),
-                            style: AppTheme.destructiveFilled,
-                            child: const Text('Clear Cache'),
-                          ),
-                        ],
-                      ),
+                      action: 'Clear Cache',
                     );
-                    if (confirmed == true && mounted) {
+                    if (confirmed && mounted) {
                       await context.read<AppIconController>().clearCache();
                       if (mounted) {
                         showAppSnackBar(
                           context,
                           'App icon and label cache cleared.',
-                          type: AppSnackBarType.warning,
+                          type: AppSnackBarType.success,
                         );
                       }
                     }
@@ -801,24 +797,34 @@ class _SettingsPageState extends State<SettingsPage> {
           Expanded(
             flex: 3,
             child: Text(
-              panel.displayName,
+              _panelTitles[panel.id] ?? panel.displayName,
               style: TextStyle(color: textColor, fontSize: 14),
             ),
           ),
           Expanded(
             flex: 2,
             child: Center(
-              child: Checkbox(
-                value: panel.visible,
-                onChanged: (value) {
-                  _updatePanelAt(
-                    index,
-                    (p) => p.copyWith(visible: value ?? false),
-                  );
-                },
-                activeColor: context.appPrimary,
-                checkColor: context.appOnPrimary,
-              ),
+              child: panel.id == _alwaysShownPanelId
+                  ? Tooltip(
+                      message: 'The Command panel is always shown',
+                      child: Checkbox(
+                        value: true,
+                        onChanged: null,
+                        activeColor: context.appPrimary,
+                        checkColor: context.appOnPrimary,
+                      ),
+                    )
+                  : Checkbox(
+                      value: panel.visible,
+                      onChanged: (value) {
+                        _updatePanelAt(
+                          index,
+                          (p) => p.copyWith(visible: value ?? false),
+                        );
+                      },
+                      activeColor: context.appPrimary,
+                      checkColor: context.appOnPrimary,
+                    ),
             ),
           ),
           Expanded(
@@ -872,10 +878,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ? '(using system PATH)'
                 : _settings.scrcpyDirectory,
             onOpen: () => _openFolder(_settings.scrcpyDirectory),
-            onBrowse: () => _pickDirectory((path) {
-              _settings = _settings.copyWith(scrcpyDirectory: path);
-              _saveSettings();
-            }),
+            onBrowse: _pickScrcpyDirectory,
             onClear: _settings.scrcpyDirectory.isNotEmpty
                 ? () {
                     setState(() {

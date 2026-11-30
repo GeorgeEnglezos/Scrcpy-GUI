@@ -5,6 +5,7 @@ import '../../services/scrcpy_process_service.dart';
 import '../../utils/command_executor.dart';
 import '../../theme/app_theme_colors.dart';
 import '../../widgets/surrounding_panel.dart';
+import '../../widgets/confirm_destructive.dart';
 
 class InstancesPanel extends StatefulWidget {
   const InstancesPanel({super.key});
@@ -17,15 +18,25 @@ class _InstancesPanelState extends State<InstancesPanel> {
   List<ScrcpyInstance> _instances = [];
   Timer? _refreshTimer;
   bool _isExpanded = true;
-  final Set<int> _selectedPids = {};
 
   @override
   void initState() {
     super.initState();
+    _startPolling();
+  }
+
+  void _startPolling() {
     _refreshInstances();
     _refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       _refreshInstances();
     });
+  }
+
+  /// Polls only while the panel is open; a collapsed panel shows nothing.
+  void _onPanelExpandedChanged(bool expanded) {
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+    if (expanded) _startPolling();
   }
 
   @override
@@ -85,11 +96,6 @@ class _InstancesPanelState extends State<InstancesPanel> {
               })
             .where((instance) => instance.pid != 0)
             .toList();
-
-        // Remove selected PIDs that no longer exist
-        _selectedPids.removeWhere(
-          (pid) => !_instances.any((inst) => inst.pid == pid),
-        );
       });
     } catch (_) {
       // Silently handle errors
@@ -105,29 +111,21 @@ class _InstancesPanelState extends State<InstancesPanel> {
     }
   }
 
-  Future<void> _killAllInstances() async {
-    if (!mounted) return;
-    for (final pid in _selectedPids) {
-      await ScrcpyProcessService.killProcess(pid);
-    }
-    _selectedPids.clear();
-    await Future.delayed(const Duration(milliseconds: 500));
-    if (mounted) {
-      _refreshInstances();
-    }
-  }
+  Future<void> _confirmKillAll() async {
+    // The poll keeps running under the dialog; kill exactly what was counted.
+    final targets = List.of(_instances);
+    final count = targets.length;
+    final confirmed = await confirmDestructive(
+      context,
+      title: 'Kill all instances?',
+      message:
+          'This closes $count running scrcpy instance${count == 1 ? '' : 's'}.',
+      action: 'Kill All',
+    );
+    if (!confirmed) return;
 
-  Future<void> _killAllSelectedOrAll() async {
-    if (!mounted) return;
-    if (_selectedPids.isEmpty) {
-      // Kill all instances
-      for (final instance in _instances) {
-        if (!mounted) return;
-        await ScrcpyProcessService.killProcess(instance.pid);
-      }
-    } else {
-      // Kill selected instances
-      await _killAllInstances();
+    for (final instance in targets) {
+      await ScrcpyProcessService.killProcess(instance.pid);
     }
     await Future.delayed(const Duration(milliseconds: 500));
     if (mounted) {
@@ -157,6 +155,7 @@ class _InstancesPanelState extends State<InstancesPanel> {
       icon: Icons.phone_android,
       title: 'Running Instances',
       panelType: 'Running Instances',
+      onExpandedChanged: _onPanelExpandedChanged,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -191,7 +190,7 @@ class _InstancesPanelState extends State<InstancesPanel> {
                     IconButton(
                       icon: Icon(Icons.delete_sweep, color: Colors.red.shade300),
                       tooltip: 'Kill All Instances',
-                      onPressed: _killAllSelectedOrAll,
+                      onPressed: _confirmKillAll,
                     ),
                   IconButton(
                     icon: const Icon(Icons.refresh),
@@ -208,6 +207,11 @@ class _InstancesPanelState extends State<InstancesPanel> {
               children: _instances.map((instance) {
                 return Card(
                   margin: const EdgeInsets.only(bottom: 8),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: context.appDivider),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.all(12),
                     child: Row(
@@ -232,7 +236,7 @@ class _InstancesPanelState extends State<InstancesPanel> {
                                   const SizedBox(width: 8),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
+                                      horizontal: 8,
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
@@ -245,7 +249,7 @@ class _InstancesPanelState extends State<InstancesPanel> {
                                       instance.connectionTypeString,
                                       style: TextStyle(
                                         color: context.appTextPrimary,
-                                        fontSize: 10,
+                                        fontSize: 12,
                                       ),
                                     ),
                                   ),
@@ -269,7 +273,7 @@ class _InstancesPanelState extends State<InstancesPanel> {
                                       'Mem: ${instance.memoryUsage!.toStringAsFixed(0)} MB',
                                       style: TextStyle(
                                         color: context.appTextSecondary,
-                                        fontSize: 11,
+                                        fontSize: 12,
                                       ),
                                     ),
                                 ],
@@ -282,7 +286,7 @@ class _InstancesPanelState extends State<InstancesPanel> {
                                       'Uptime: ${instance.uptimeString}',
                                       style: TextStyle(
                                         color: context.appTextSecondary,
-                                        fontSize: 11,
+                                        fontSize: 12,
                                       ),
                                     ),
                                     const SizedBox(width: 12),
@@ -290,7 +294,7 @@ class _InstancesPanelState extends State<InstancesPanel> {
                                       'PID: ${instance.pid}',
                                       style: TextStyle(
                                         color: context.appTextSecondary,
-                                        fontSize: 11,
+                                        fontSize: 12,
                                       ),
                                     ),
                                   ],
@@ -305,7 +309,7 @@ class _InstancesPanelState extends State<InstancesPanel> {
                             onPressed: instance.fullCommand != null
                                 ? () => _rerunCommand(instance)
                                 : null,
-                            icon: const Icon(Icons.refresh, size: 20),
+                            icon: const Icon(Icons.replay, size: 20),
                             color: Colors.green.shade300,
                             tooltip: 'Rerun Command',
                           ),

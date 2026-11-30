@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:scrcpy_gui_prod/models/color_preset.dart';
@@ -111,5 +112,26 @@ void main() {
     );
 
     expect(find.text('auto-install'), findsOneWidget);
+  });
+
+  testWidgets('cards are buttons that Tab reaches and Enter picks', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpPicker(tester, selected: IconFetchMethod.helperApk);
+
+    expect(
+      tester.getSemantics(find.text('Helper APK')),
+      isSemantics(isButton: true, isSelected: true),
+    );
+
+    // First Tab lands on Helper APK, the second on ADB.
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+
+    expect(picked, IconFetchMethod.adbScrape);
+    semantics.dispose();
   });
 }
