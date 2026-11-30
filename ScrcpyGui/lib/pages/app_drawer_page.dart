@@ -378,7 +378,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
 
     _ctxMenu.show(context, position, [
       CtxMenuItem(
-        icon: isFav ? Icons.favorite : Icons.favorite_border,
+        icon: isFav ? Icons.push_pin : Icons.push_pin_outlined,
         iconColor: isFav ? Colors.pinkAccent : null,
         label: isFav ? 'Unpin app' : 'Pin app',
         onTap: () => controller.toggleFavorite(pkg),
@@ -552,7 +552,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
                 slivers: [
                   if (favPackages.isNotEmpty) ...[
                     _buildPanelSection(
-                      icon: Icons.favorite,
+                      icon: Icons.push_pin,
                       title: 'Pinned',
                       count: favPackages.length,
                       accentColor: Colors.pinkAccent,

@@ -103,7 +103,7 @@ class _AppTileState extends State<AppTile> {
                         left: highlighted ? 0 : null,
                         right: highlighted ? null : 0,
                         child: Icon(
-                          Icons.favorite,
+                          Icons.push_pin,
                           size: 14,
                           color: Colors.pinkAccent,
                         ),

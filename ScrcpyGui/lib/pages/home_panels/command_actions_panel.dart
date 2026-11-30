@@ -193,7 +193,7 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                           commandNotifier.fullCommand,
                                         ))
                                 : null,
-                            icon: const Icon(Icons.favorite, size: 22),
+                            icon: const Icon(Icons.save, size: 22),
                             style: IconButton.styleFrom(
                               backgroundColor: AppColors.actionRed,
                               foregroundColor: onColor(AppColors.actionRed),

@@ -49,7 +49,7 @@ class Sidebar extends StatelessWidget {
     final textColor = context.appTextSecondary;
     final List<_SidebarItem> items = [
       const _SidebarItem(icon: Icons.home, label: 'Home'),
-      const _SidebarItem(icon: Icons.favorite, label: 'Favorites'),
+      const _SidebarItem(icon: Icons.save, label: 'Favorites'),
       if (showAppDrawerTab)
         const _SidebarItem(icon: Icons.grid_view, label: 'App Drawer'),
       if (showBatFilesTab)

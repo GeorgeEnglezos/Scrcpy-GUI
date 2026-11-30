@@ -212,7 +212,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
       body: Column(
         children: [
           const PageHeader(
-            icon: Icons.favorite,
+            icon: Icons.save,
             title: 'Favorites',
             subtitle: 'Saved and recent commands',
           ),
@@ -246,7 +246,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
                   const SizedBox(height: 24),
 
                   SurroundingPanel(
-                    icon: Icons.favorite,
+                    icon: Icons.save,
                     title: 'Favorites',
                     contentPadding: const EdgeInsets.all(12),
                     child: favorites.isEmpty
