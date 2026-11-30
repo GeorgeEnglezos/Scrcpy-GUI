@@ -12,7 +12,7 @@ class ShortcutsPage extends StatelessWidget {
   const ShortcutsPage({super.key});
 
   static const _display = [
-    _Shortcut('Switch fullscreen mode', ['MOD+f']),
+    _Shortcut('Switch fullscreen mode', ['MOD+f', 'F11']),
     _Shortcut('Rotate display left', ['MOD+←']),
     _Shortcut('Rotate display right', ['MOD+→']),
     _Shortcut('Flip display horizontally', ['MOD+Shift+←', 'MOD+Shift+→']),
@@ -23,6 +23,7 @@ class ShortcutsPage extends StatelessWidget {
   ];
 
   static const _window = [
+    _Shortcut('Quit', ['MOD+q']),
     _Shortcut('Resize to 1:1 (pixel-perfect)', ['MOD+g']),
     _Shortcut(
       'Resize to remove black borders',
@@ -85,6 +86,13 @@ class ShortcutsPage extends StatelessWidget {
     ], 'Only on Android >= 7.'),
     _Shortcut('Inject computer clipboard text', ['MOD+Shift+v']),
     _Shortcut('Open keyboard settings (HID keyboard only)', ['MOD+k']),
+  ];
+
+  static const _camera = [
+    _Shortcut('Turn on the camera torch', ['MOD+t']),
+    _Shortcut('Turn off the camera torch', ['MOD+Shift+t']),
+    _Shortcut('Zoom camera in', ['MOD+↑']),
+    _Shortcut('Zoom camera out', ['MOD+↓']),
   ];
 
   static const _gestures = [
@@ -183,6 +191,16 @@ class ShortcutsPage extends StatelessWidget {
                           Icons.view_agenda_outlined,
                           'Panels',
                           _panels,
+                          context,
+                          isWide,
+                        ),
+                      ),
+                      StaggeredGridTile.fit(
+                        crossAxisCellCount: 1,
+                        child: _buildCategory(
+                          Icons.camera_alt,
+                          'Camera (camera mode only)',
+                          _camera,
                           context,
                           isWide,
                         ),
