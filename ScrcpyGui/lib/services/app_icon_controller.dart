@@ -261,6 +261,20 @@ class AppIconController extends ChangeNotifier {
   bool isFavorite(String packageName) =>
       appDrawerSettings.favorites.contains(packageName);
 
+  // ── Hidden apps ──────────────────────────────────────────────────────────
+
+  /// Hide or unhide a package. Pins and groups are kept, so unhiding puts
+  /// the app back where it was.
+  void toggleHidden(String packageName) {
+    final hidden = appDrawerSettings.hiddenApps.contains(packageName)
+        ? appDrawerSettings.hiddenApps.where((p) => p != packageName).toList()
+        : [...appDrawerSettings.hiddenApps, packageName];
+    _applySettings(appDrawerSettings.copyWith(hiddenApps: hidden));
+  }
+
+  bool isHidden(String packageName) =>
+      appDrawerSettings.hiddenApps.contains(packageName);
+
   // ── Group management ─────────────────────────────────────────────────────
 
   /// Create a new empty group with [name].

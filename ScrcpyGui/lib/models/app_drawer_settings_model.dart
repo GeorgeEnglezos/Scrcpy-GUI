@@ -49,6 +49,7 @@ class AppDrawerSettings {
   final String appLaunchCommand;
   final IconFetchMethod iconFetchMethod;
   final List<String> favorites;
+  final List<String> hiddenApps;
   final List<AppGroup> groups;
   final bool autoGroupByCategory;
   final bool showScripts;
@@ -64,6 +65,7 @@ class AppDrawerSettings {
     this.appLaunchCommand = defaultCommand,
     this.iconFetchMethod = IconFetchMethod.adbScrape,
     List<String>? favorites,
+    List<String>? hiddenApps,
     List<AppGroup>? groups,
     this.autoGroupByCategory = true,
     this.showScripts = false,
@@ -71,12 +73,14 @@ class AppDrawerSettings {
     this.scriptsCollapsed = false,
     this.includeSystemApps = false,
   })  : favorites = List.unmodifiable(favorites ?? const []),
+        hiddenApps = List.unmodifiable(hiddenApps ?? const []),
         groups = List.unmodifiable(groups ?? const []);
 
   AppDrawerSettings copyWith({
     String? appLaunchCommand,
     IconFetchMethod? iconFetchMethod,
     List<String>? favorites,
+    List<String>? hiddenApps,
     List<AppGroup>? groups,
     bool? autoGroupByCategory,
     bool? showScripts,
@@ -88,6 +92,7 @@ class AppDrawerSettings {
         appLaunchCommand: appLaunchCommand ?? this.appLaunchCommand,
         iconFetchMethod: iconFetchMethod ?? this.iconFetchMethod,
         favorites: favorites ?? this.favorites,
+        hiddenApps: hiddenApps ?? this.hiddenApps,
         groups: groups ?? this.groups,
         autoGroupByCategory: autoGroupByCategory ?? this.autoGroupByCategory,
         showScripts: showScripts ?? this.showScripts,
@@ -104,6 +109,8 @@ class AppDrawerSettings {
             iconFetchMethodFromString(json['iconFetchMethod'] as String?),
         favorites:
             (json['favorites'] as List<dynamic>?)?.cast<String>() ?? const [],
+        hiddenApps:
+            (json['hiddenApps'] as List<dynamic>?)?.cast<String>() ?? const [],
         groups: (json['groups'] as List<dynamic>?)
                 ?.map((e) => AppGroup.fromJson(e as Map<String, dynamic>))
                 .toList() ??
@@ -120,6 +127,7 @@ class AppDrawerSettings {
         'appLaunchCommand': appLaunchCommand,
         'iconFetchMethod': iconFetchMethod.name,
         'favorites': favorites,
+        'hiddenApps': hiddenApps,
         'groups': groups.map((g) => g.toJson()).toList(),
         'autoGroupByCategory': autoGroupByCategory,
         'showScripts': showScripts,

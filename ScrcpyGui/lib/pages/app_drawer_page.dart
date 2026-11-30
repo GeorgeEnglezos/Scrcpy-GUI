@@ -52,6 +52,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
 
   // Session-state checkbox options (not persisted)
   bool _helperApkAutoInstall = false;
+  bool _hiddenExpanded = false;
 
   // Custom context menu (right-click / three-dot button).
   final CtxMenuController _ctxMenu = CtxMenuController();
@@ -359,6 +360,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     AppIconController controller,
   ) {
     final isFav = controller.isFavorite(pkg);
+    final isHidden = controller.isHidden(pkg);
     final currentGroupIndex = controller.groupIndexOf(pkg);
 
     _ctxMenu.show(context, position, [
@@ -398,6 +400,22 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
         label: 'Create Desktop Shortcut',
         onTap: () => _createDesktopShortcut(pkg, controller),
       ),
+      CtxMenuItem(
+        icon: isHidden ? Icons.visibility : Icons.visibility_off_outlined,
+        label: isHidden ? 'Unhide app' : 'Hide app',
+        onTap: () {
+          controller.toggleHidden(pkg);
+          if (isHidden) return;
+          showAppSnackBar(
+            this.context,
+            '"${controller.labels[pkg] ?? pkg}" hidden',
+            duration: const Duration(seconds: 5),
+            clearFirst: true,
+            actionLabel: 'Undo',
+            onAction: () => controller.toggleHidden(pkg),
+          );
+        },
+      ),
     ]);
   }
 
@@ -431,7 +449,9 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     return Consumer2<DeviceManagerService, AppIconController>(
       builder: (context, dm, controller, _) {
         final hasDevice = dm.selectedDevice != null;
-        final packages = _filteredPackages(controller);
+        final matched = _filteredPackages(controller);
+        final packages = matched.where((p) => !controller.isHidden(p)).toList();
+        final hidden = matched.where(controller.isHidden).toList();
 
         return Scaffold(
           backgroundColor: context.appBackground,
@@ -447,7 +467,9 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
               else if (_isAwaitingFirstLoad(controller))
                 _buildManualLoadEmptyState(controller)
               else
-                Expanded(child: _buildGroupedContent(controller, packages)),
+                Expanded(
+                  child: _buildGroupedContent(controller, packages, hidden),
+                ),
             ],
           ),
         );
@@ -458,8 +480,9 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
   Widget _buildGroupedContent(
     AppIconController controller,
     List<String> visible,
+    List<String> hidden,
   ) {
-    if (visible.isEmpty) {
+    if (visible.isEmpty && hidden.isEmpty) {
       return Center(
         child: Text(
           'No apps match "$_searchQuery"',
@@ -648,6 +671,25 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
                 child: _buildWrappedGrid(
                   controller,
                   ungrouped,
+                  crossAxisCount,
+                  spacing,
+                  tileWidth,
+                ),
+              ),
+            ],
+            if (hidden.isNotEmpty) ...[
+              if (ungrouped.isNotEmpty) const SizedBox(height: 16),
+              _buildPanelSection(
+                icon: Icons.visibility_off_outlined,
+                title: 'Hidden',
+                count: hidden.length,
+                accentColor: context.appTextSecondary,
+                collapsed: !_hiddenExpanded,
+                onToggle: () =>
+                    setState(() => _hiddenExpanded = !_hiddenExpanded),
+                child: _buildWrappedGrid(
+                  controller,
+                  hidden,
                   crossAxisCount,
                   spacing,
                   tileWidth,
