@@ -21,6 +21,7 @@ import '../services/linux_shortcut_service.dart';
 import '../services/macos_shortcut_service.dart';
 import '../services/windows_shortcut_service.dart';
 import '../theme/app_theme_colors.dart';
+import '../widgets/app_tile.dart';
 import '../widgets/icon_fetch_method_picker.dart';
 import '../widgets/page_header.dart';
 import '../widgets/panel_section.dart';
@@ -176,16 +177,6 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     if (template.isEmpty) template = AppDrawerSettings.defaultCommand;
     template = AdbService.normalizeScrcpyExecutable(template);
 
-    final blocked = dm.runBlockedReason(deviceId, template);
-    if (blocked != null) {
-      LogService.warning(
-        'AppDrawer/launchApp',
-        '$blocked, cannot launch $packageName',
-      );
-      showAppSnackBar(context, blocked, type: AppSnackBarType.error);
-      return;
-    }
-
     final buffer = StringBuffer(template);
 
     if (deviceId != null &&
@@ -198,11 +189,16 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
       buffer.write(' --window-title=$packageName');
     }
 
-    if (!mounted) return;
-    await CommandExecutor.executeCommand(
+    // The appended --serial, --start-app and --window-title are not device
+    // selectors, so the device check sees the same as it would on template.
+    await CommandExecutor.runOnSelectedDevice(
       context,
       buffer.toString(),
       source: 'AppDrawer/LaunchApp',
+      onBlocked: (reason) => LogService.warning(
+        'AppDrawer/launchApp',
+        '$reason, cannot launch $packageName',
+      ),
     );
   }
 
@@ -210,9 +206,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     String packageName,
     AppIconController controller,
   ) async {
-    final label = (controller.labels[packageName]?.isNotEmpty == true)
-        ? controller.labels[packageName]!
-        : packageName;
+    final label = controller.labelFor(packageName);
 
     // Build the same command as _launchApp. The selected device's serial is
     // baked in, since scrcpy refuses to start with two phones attached.
@@ -229,9 +223,8 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
         ? buffer.toString()
         : AdbService.applySerial(buffer.toString(), serial);
 
-    final iconFile = controller.icons[packageName]?.path.isNotEmpty == true
-        ? controller.icons[packageName]
-        : _scriptCachedIcons[packageName];
+    final iconFile =
+        controller.iconFor(packageName) ?? _scriptCachedIcons[packageName];
 
     final String? error;
     if (Platform.isLinux) {
@@ -288,7 +281,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     if (_searchQuery.isEmpty) return packages;
     final q = _searchQuery.toLowerCase();
     return packages.where((pkg) {
-      final label = (controller.labels[pkg] ?? pkg).toLowerCase();
+      final label = controller.labelFor(pkg).toLowerCase();
       return label.contains(q) || pkg.toLowerCase().contains(q);
     }).toList();
   }
@@ -322,13 +315,6 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
   String? _extractScriptPackage(File script) =>
       ScriptRepository.packageForScript(script, _scriptPackageByPath);
 
-  File? _iconFromController(AppIconController controller, String? packageName) {
-    if (packageName == null) return null;
-    final iconEntry = controller.icons[packageName];
-    if (iconEntry?.path.isEmpty == true) return null;
-    return iconEntry;
-  }
-
   void _scheduleScriptIconRefresh(
     List<File> scripts,
     AppIconController controller,
@@ -353,9 +339,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     if (packages.isEmpty) return;
 
     // Only look on disk for packages the controller has no icon for.
-    final missing = packages.where(
-      (pkg) => _iconFromController(controller, pkg) == null,
-    );
+    final missing = packages.where((pkg) => controller.iconFor(pkg) == null);
     final changed = await ScriptRepository.hydrateCachedIcons(
       missing,
       _scriptCachedIcons,
@@ -420,7 +404,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
           if (isHidden) return;
           showAppSnackBar(
             this.context,
-            '"${controller.labels[pkg] ?? pkg}" hidden',
+            '"${controller.labelFor(pkg)}" hidden',
             duration: const Duration(seconds: 5),
             clearFirst: true,
             actionLabel: 'Undo',
@@ -693,7 +677,8 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
             group: visibleGroups[i],
             iconFor: (script) {
               final packageName = _extractScriptPackage(script);
-              return _iconFromController(controller, packageName) ??
+              if (packageName == null) return null;
+              return controller.iconFor(packageName) ??
                   _scriptCachedIcons[packageName];
             },
             onChanged: _loadScriptGroups,
@@ -856,15 +841,11 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     String pkg,
     double tileWidth,
   ) {
-    final iconEntry = controller.icons[pkg];
-    final isSentinel = iconEntry?.path.isEmpty == true;
     return AppTile(
       key: ValueKey(pkg),
       packageName: pkg,
-      label: (controller.labels[pkg]?.isNotEmpty == true)
-          ? controller.labels[pkg]!
-          : pkg,
-      iconFile: isSentinel ? null : iconEntry,
+      label: controller.labelFor(pkg),
+      iconFile: controller.iconFor(pkg),
       iconLoading: !controller.icons.containsKey(pkg),
       tileWidth: tileWidth,
       isFavorite: controller.isFavorite(pkg),

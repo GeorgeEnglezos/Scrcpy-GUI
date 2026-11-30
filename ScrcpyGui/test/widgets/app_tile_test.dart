@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:scrcpy_gui_prod/pages/app_drawer/app_drawer_tiles.dart';
+import 'package:scrcpy_gui_prod/widgets/app_tile.dart';
 
-import '../../helpers/themed_app.dart';
+import '../helpers/themed_app.dart';
 
 Widget _themed(Widget child) => themedApp(Scaffold(body: child));
 

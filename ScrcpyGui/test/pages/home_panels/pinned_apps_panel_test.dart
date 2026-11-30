@@ -6,12 +6,13 @@ import 'package:provider/provider.dart';
 import 'package:scrcpy_gui_prod/models/app_drawer_settings_model.dart';
 import 'package:scrcpy_gui_prod/models/phone_info_model.dart';
 import 'package:scrcpy_gui_prod/models/settings_model.dart';
-import 'package:scrcpy_gui_prod/pages/app_drawer/app_drawer_tiles.dart';
 import 'package:scrcpy_gui_prod/pages/home_panels/pinned_apps_panel.dart';
+import 'package:scrcpy_gui_prod/services/adb_service.dart';
 import 'package:scrcpy_gui_prod/services/app_icon_controller.dart';
 import 'package:scrcpy_gui_prod/services/command_notifier.dart';
 import 'package:scrcpy_gui_prod/services/device_manager_service.dart';
 import 'package:scrcpy_gui_prod/services/settings_service.dart';
+import 'package:scrcpy_gui_prod/widgets/app_tile.dart';
 
 import '../../helpers/themed_app.dart';
 
@@ -39,8 +40,9 @@ void main() {
     WidgetTester tester, {
     required AppIconController controller,
     String? selected = device,
+    DeviceManagerService? devices,
   }) async {
-    final devices = DeviceManagerService(
+    devices ??= DeviceManagerService(
       listDevices: () async => const [],
       fetchDeviceInfo: (id) async => PhoneInfoModel(deviceId: id),
     )..selectedDevice = selected;
@@ -118,5 +120,31 @@ void main() {
 
     expect(find.byType(AppTile), findsNothing);
     expect(find.text(_emptyText), findsOneWidget);
+  });
+
+  testWidgets('a tap on an offline device shows why instead of running', (
+    tester,
+  ) async {
+    final controller = AppIconController(
+      appDrawerSettings: AppDrawerSettings(favorites: const ['a']),
+    );
+    final devices = DeviceManagerService(
+      listDevices: () async => const [
+        AdbDevice(serial: device, state: 'offline'),
+      ],
+      fetchDeviceInfo: (id) async => PhoneInfoModel(deviceId: id),
+    );
+    await devices.refreshDevices();
+    // Refresh drops an offline device's data, so it is set afterwards.
+    DeviceManagerService.devicesInfo[device] = PhoneInfoModel(
+      deviceId: device,
+      packages: const ['a'],
+    );
+    await pumpPanel(tester, controller: controller, devices: devices);
+
+    await tester.tap(find.byType(AppTile));
+    await tester.pump();
+
+    expect(find.text('Device is offline'), findsOneWidget);
   });
 }

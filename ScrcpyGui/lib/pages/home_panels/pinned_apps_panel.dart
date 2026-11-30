@@ -10,9 +10,8 @@ import '../../services/command_rules.dart';
 import '../../services/device_manager_service.dart';
 import '../../theme/app_theme_colors.dart';
 import '../../utils/command_executor.dart';
-import '../../widgets/app_snackbar.dart';
+import '../../widgets/app_tile.dart';
 import '../../widgets/surrounding_panel.dart';
-import '../app_drawer/app_drawer_tiles.dart';
 
 /// A bit larger than the App Drawer's 110, as Home shows only a few pins.
 const _kMinTileWidth = 130.0;
@@ -96,39 +95,14 @@ class _PinnedAppsPanelState extends State<PinnedAppsPanel> {
     });
   }
 
-  String _labelFor(String pkg) {
-    final fromController = _controller.labels[pkg];
-    return _labels[pkg] ??
-        (fromController != null && fromController.isNotEmpty
-            ? fromController
-            : pkg);
-  }
-
-  File? _iconFor(String pkg) {
-    final fromController = _controller.icons[pkg];
-    // An empty path is the controller's "looked up, no icon" marker.
-    return _icons[pkg] ??
-        (fromController?.path.isEmpty == true ? null : fromController);
-  }
-
   void _launch(String pkg) {
     final notifier = context.read<CommandNotifier>();
     final options = notifier.current.copyWith(selectedPackage: pkg);
-    final command = notifier.commandFor(options);
-    final blocked =
-        _deviceManager.runBlockedReason(
-          _deviceManager.selectedDevice,
-          command,
-        ) ??
-        commandConflicts(options).firstOrNull;
-    if (blocked != null) {
-      showAppSnackBar(context, blocked, type: AppSnackBarType.error);
-      return;
-    }
-    CommandExecutor.executeCommand(
+    CommandExecutor.runOnSelectedDevice(
       context,
-      command,
+      notifier.commandFor(options),
       source: 'PinnedAppsPanel/Run',
+      conflict: commandConflicts(options).firstOrNull,
     );
   }
 
@@ -184,8 +158,8 @@ class _PinnedAppsPanelState extends State<PinnedAppsPanel> {
                           child: AppTile(
                             key: ValueKey(pkg),
                             packageName: pkg,
-                            label: _labelFor(pkg),
-                            iconFile: _iconFor(pkg),
+                            label: _labels[pkg] ?? controller.labelFor(pkg),
+                            iconFile: _icons[pkg] ?? controller.iconFor(pkg),
                             iconLoading: false,
                             tileWidth: tileWidth,
                             isFavorite: false,

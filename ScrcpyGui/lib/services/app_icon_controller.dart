@@ -191,6 +191,19 @@ class AppIconController extends ChangeNotifier {
     _runToken++;
   }
 
+  /// The label to show for [pkg]: its known label, or the package name.
+  String labelFor(String pkg) {
+    final label = labels[pkg];
+    return label != null && label.isNotEmpty ? label : pkg;
+  }
+
+  /// The cached icon for [pkg], or null when there is none (not fetched yet
+  /// or looked up without a result).
+  File? iconFor(String pkg) {
+    final icon = icons[pkg];
+    return icon != null && icon.path.isNotEmpty ? icon : null;
+  }
+
   /// Looks up [packageName] in the local hardcoded dictionary.
   String getLocalDictionaryLabel(String packageName) {
     return commonPackageNames[packageName] ?? packageName;

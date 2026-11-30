@@ -173,19 +173,13 @@ class _FavoritesPageState extends State<FavoritesPage> {
 
   /// Runs a stored (device-agnostic) command on the currently selected device.
   Future<void> _runCommand(String stored, String source) async {
-    final deviceManager = context.read<DeviceManagerService>();
-    final serial = deviceManager.selectedDevice;
-    final blocked = deviceManager.runBlockedReason(serial, stored);
-    if (blocked != null) {
-      showAppSnackBar(context, blocked, type: AppSnackBarType.error);
-      return;
-    }
-    await CommandExecutor.executeCommand(
+    final serial = context.read<DeviceManagerService>().selectedDevice;
+    final ran = await CommandExecutor.runOnSelectedDevice(
       context,
       AdbService.applySerial(stored, serial),
       source: source,
     );
-    if (mounted) await _loadData();
+    if (ran && mounted) await _loadData();
   }
 
   /// Downloads a stored command as a script, baking in the current device so

@@ -116,4 +116,25 @@ void main() {
 
     expect(c.missingPackages, ['b', 'c', 'd']);
   });
+
+  test('labelFor falls back to the package name for a missing or empty label',
+      () {
+    final c = InMemoryController(const []);
+    c.labels.addAll({'a': 'Alpha', 'b': ''});
+
+    expect(c.labelFor('a'), 'Alpha');
+    expect(c.labelFor('b'), 'b');
+    expect(c.labelFor('c'), 'c');
+  });
+
+  test('iconFor treats the empty-path marker as no icon', () {
+    final c = InMemoryController(const []);
+    final icon = File('a.png');
+    c.icons.addAll({'a': icon, 'b': File(''), 'c': null});
+
+    expect(c.iconFor('a'), icon);
+    expect(c.iconFor('b'), isNull);
+    expect(c.iconFor('c'), isNull);
+    expect(c.iconFor('missing'), isNull);
+  });
 }

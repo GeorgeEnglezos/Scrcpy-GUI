@@ -169,18 +169,7 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                     )
                                 : null,
                             icon: const Icon(Icons.play_arrow, size: 22),
-                            style: IconButton.styleFrom(
-                              backgroundColor: AppColors.actionGreen,
-                              foregroundColor: onColor(AppColors.actionGreen),
-                              disabledBackgroundColor: Colors.grey.shade300,
-                              disabledForegroundColor: Colors.grey.shade500,
-                              padding: const EdgeInsets.all(12),
-                              elevation: 0,
-                              side: BorderSide(color: context.appDivider),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
+                            style: _actionStyle(context, AppColors.actionGreen),
                             tooltip: !canRun
                                 ? blockedTip
                                 : deviceBlock ?? 'Run Command',
@@ -194,18 +183,7 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                         ))
                                 : null,
                             icon: const Icon(Icons.save, size: 22),
-                            style: IconButton.styleFrom(
-                              backgroundColor: AppColors.actionRed,
-                              foregroundColor: onColor(AppColors.actionRed),
-                              disabledBackgroundColor: Colors.grey.shade300,
-                              disabledForegroundColor: Colors.grey.shade500,
-                              padding: const EdgeInsets.all(12),
-                              elevation: 0,
-                              side: BorderSide(color: context.appDivider),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
+                            style: _actionStyle(context, AppColors.actionRed),
                             tooltip: canRun ? 'Add to Favorites' : blockedTip,
                           ),
                           Wrap(
@@ -300,21 +278,7 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                         ),
                                       )
                                     : const Icon(Icons.wifi, size: 22),
-                                style: IconButton.styleFrom(
-                                  backgroundColor: AppColors.actionGreen,
-                                  foregroundColor:
-                                      onColor(AppColors.actionGreen),
-                                  disabledBackgroundColor:
-                                      Colors.grey.shade300,
-                                  disabledForegroundColor:
-                                      Colors.grey.shade500,
-                                  padding: const EdgeInsets.all(12),
-                                  elevation: 0,
-                                  side: BorderSide(color: context.appDivider),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                ),
+                                style: _actionStyle(context, AppColors.actionGreen),
                                 tooltip: () {
                                   final ip = showIpField
                                       ? _ipController.text.trim()
@@ -341,20 +305,7 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                         _stopConnection(context, selected ?? '')
                                     : null,
                                 icon: const Icon(Icons.close, size: 22),
-                                style: IconButton.styleFrom(
-                                  backgroundColor: AppColors.actionRed,
-                                  foregroundColor: onColor(AppColors.actionRed),
-                                  disabledBackgroundColor:
-                                      Colors.grey.shade300,
-                                  disabledForegroundColor:
-                                      Colors.grey.shade500,
-                                  padding: const EdgeInsets.all(12),
-                                  elevation: 0,
-                                  side: BorderSide(color: context.appDivider),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                ),
+                                style: _actionStyle(context, AppColors.actionRed),
                                 tooltip: isDeviceSelected && !isWirelessSelected
                                     ? 'Only for wireless connections'
                                     : 'Stop Connection',
@@ -373,6 +324,18 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
       },
     );
   }
+
+  ButtonStyle _actionStyle(BuildContext context, Color color) =>
+      IconButton.styleFrom(
+        backgroundColor: color,
+        foregroundColor: onColor(color),
+        disabledBackgroundColor: Colors.grey.shade300,
+        disabledForegroundColor: Colors.grey.shade500,
+        padding: const EdgeInsets.all(12),
+        elevation: 0,
+        side: BorderSide(color: context.appDivider),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      );
 
   Future<void> _favoriteCommand(BuildContext context, String command) async {
     LogService.info('CommandPanel/Favorite', 'cmd=$command');

@@ -1,0 +1,232 @@
+/// An app as a grid tile: icon, label, pin badge, and a menu opened by
+/// right click, the more button or the keyboard. Used by the App Drawer and
+/// the Home Pinned Apps panel.
+library;
+
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../theme/app_theme_colors.dart';
+
+class AppTile extends StatefulWidget {
+  final String packageName;
+  final String label;
+  final File? iconFile;
+  final bool iconLoading;
+  final double tileWidth;
+  final bool isFavorite;
+  final VoidCallback onTap;
+
+  /// Opens the tile's menu. Null means the tile has no menu.
+  final void Function(Offset position)? onSecondaryTap;
+
+  const AppTile({
+    super.key,
+    required this.packageName,
+    required this.label,
+    required this.iconFile,
+    required this.iconLoading,
+    required this.tileWidth,
+    required this.isFavorite,
+    required this.onTap,
+    this.onSecondaryTap,
+  });
+
+  @override
+  State<AppTile> createState() => _AppTileState();
+}
+
+class _AppTileState extends State<AppTile> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  void _openMenuAtCenter() {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    widget.onSecondaryTap?.call(
+      box.localToGlobal(box.size.center(Offset.zero)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Keyboard focus shows the same look as hover.
+    final highlighted = _hovered || _focused;
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: FocusableActionDetector(
+          onShowFocusHighlight: (v) => setState(() => _focused = v),
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.f10, shift: true):
+                _OpenMenuIntent(),
+            SingleActivator(LogicalKeyboardKey.contextMenu): _OpenMenuIntent(),
+          },
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                widget.onTap();
+                return null;
+              },
+            ),
+            _OpenMenuIntent: CallbackAction<_OpenMenuIntent>(
+              onInvoke: (_) {
+                _openMenuAtCenter();
+                return null;
+              },
+            ),
+          },
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: GestureDetector(
+              onTap: widget.onTap,
+              onSecondaryTapUp: (details) =>
+                  widget.onSecondaryTap?.call(details.globalPosition),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                decoration: BoxDecoration(
+                  color: highlighted
+                      ? context.appPrimary.withValues(alpha: 0.12)
+                      : context.appSurface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: highlighted
+                        ? context.appPrimary.withValues(alpha: 0.4)
+                        : context.appDivider,
+                  ),
+                ),
+                padding: EdgeInsets.zero,
+                child: Stack(
+                  children: [
+                    if (widget.isFavorite)
+                      Positioned(
+                        top: 0,
+                        left: highlighted ? 0 : null,
+                        right: highlighted ? null : 0,
+                        child: Icon(
+                          Icons.push_pin,
+                          size: 14,
+                          color: Colors.pinkAccent,
+                        ),
+                      ),
+                    if (highlighted && widget.onSecondaryTap != null)
+                      Positioned(
+                        top: -4,
+                        right: -4,
+                        child: GestureDetector(
+                          onTapUp: (details) => widget.onSecondaryTap?.call(
+                            details.globalPosition,
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: context.appSurface,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              Icons.more_vert,
+                              size: 16,
+                              color: context.appTextSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    Positioned.fill(
+                      bottom: 26,
+                      child: Center(child: _buildIcon()),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: 26,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: Text(
+                            widget.label,
+                            maxLines: 2,
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: context.appTextPrimary,
+                              fontSize: 11,
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIcon() {
+    final size = (widget.tileWidth * 0.55).clamp(32.0, 96.0);
+
+    if (widget.iconLoading) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: Center(
+          child: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: context.appPrimary.withValues(alpha: 0.5),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final iconFile = widget.iconFile;
+    if (iconFile != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image.file(
+          iconFile,
+          width: size,
+          height: size,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => _placeholder(size),
+        ),
+      );
+    }
+
+    return _placeholder(size);
+  }
+
+  Widget _placeholder(double size) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: context.appPrimary.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(
+        Icons.android,
+        color: context.appPrimary.withValues(alpha: 0.6),
+        size: size * 0.6,
+      ),
+    );
+  }
+}
+
+/// Opens a tile's context menu from the keyboard (Shift+F10 or the menu key).
+class _OpenMenuIntent extends Intent {
+  const _OpenMenuIntent();
+}

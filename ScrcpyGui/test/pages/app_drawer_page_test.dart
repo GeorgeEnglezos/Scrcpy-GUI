@@ -5,11 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:scrcpy_gui_prod/models/phone_info_model.dart';
-import 'package:scrcpy_gui_prod/pages/app_drawer/app_drawer_tiles.dart';
 import 'package:scrcpy_gui_prod/pages/app_drawer_page.dart';
 import 'package:scrcpy_gui_prod/services/app_icon_controller.dart';
 import 'package:scrcpy_gui_prod/services/device_manager_service.dart';
 import 'package:scrcpy_gui_prod/theme/app_theme.dart';
+import 'package:scrcpy_gui_prod/widgets/app_tile.dart';
 import 'package:scrcpy_gui_prod/widgets/page_header.dart';
 
 import '../helpers/themed_app.dart';

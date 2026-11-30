@@ -10,9 +10,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../services/adb_service.dart';
 import '../services/commands_service.dart';
+import '../services/device_manager_service.dart';
 import '../services/log_service.dart';
 import '../services/scrcpy_process_service.dart';
 import '../services/settings_service.dart';
@@ -139,6 +141,29 @@ class CommandExecutor {
       }
       unawaited(finished);
     }
+  }
+
+  /// Runs [command] through [executeCommand] unless the selected device
+  /// cannot take it (none connected, unauthorized, offline) or [conflict]
+  /// is set; then shows the reason as an error snackbar, calls [onBlocked]
+  /// with it and returns false.
+  static Future<bool> runOnSelectedDevice(
+    BuildContext context,
+    String command, {
+    required String source,
+    String? conflict,
+    void Function(String reason)? onBlocked,
+  }) async {
+    final devices = context.read<DeviceManagerService>();
+    final blocked =
+        devices.runBlockedReason(devices.selectedDevice, command) ?? conflict;
+    if (blocked != null) {
+      onBlocked?.call(blocked);
+      showAppSnackBar(context, blocked, type: AppSnackBarType.error);
+      return false;
+    }
+    await executeCommand(context, command, source: source);
+    return true;
   }
 
   /// Drops every `--pause-on-exit` token (bare or with `=value`) outside
