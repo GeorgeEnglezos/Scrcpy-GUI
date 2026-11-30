@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import '../models/settings_model.dart';
 import '../theme/app_theme_colors.dart';
 import '../services/settings_service.dart';
 import '../widgets/page_header.dart';
@@ -233,17 +234,9 @@ class ShortcutsPage extends StatelessWidget {
 
   /// The configured MOD key(s) in words, or scrcpy's default.
   static String _modDescription() {
-    const names = {
-      'lctrl': 'Left Ctrl',
-      'rctrl': 'Right Ctrl',
-      'lalt': 'Left Alt',
-      'ralt': 'Right Alt',
-      'lsuper': 'Left Super',
-      'rsuper': 'Right Super',
-    };
     final mods = SettingsService.currentSettings?.shortcutMod ?? const [];
     if (mods.isEmpty) return 'MOD = Left Alt or Left Super (Win / Cmd)';
-    return 'MOD = ${mods.map((m) => names[m] ?? m).join(' or ')}';
+    return 'MOD = ${mods.map((m) => shortcutModNames[m] ?? m).join(' or ')}';
   }
 
   Widget _buildCategory(
@@ -489,7 +482,7 @@ class ShortcutsPage extends StatelessWidget {
             context,
           ),
           _buildNote(
-            'The MOD key can be changed with the settings page. Options: lctrl, rctrl, lalt, ralt, lsuper, rsuper.',
+            'The MOD key can be changed with the settings page. Options: ${shortcutModNames.keys.join(', ')}.',
             context,
           ),
         ],

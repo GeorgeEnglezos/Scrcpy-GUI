@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'scrcpy_command.dart';
 
 class PanelSettings {
+  /// The Command panel holds Run, so it cannot be hidden.
+  static const alwaysShownId = 'actions';
+
   final String id;
   final bool visible;
   final bool isFullWidth;
@@ -53,11 +56,9 @@ class PanelSettings {
       lockedExpanded: json['lockedExpanded'] as bool? ?? false,
       displayName: json['displayName'] as String? ?? json['id'],
       hiddenOptions:
-          (json['hiddenOptions'] as List<dynamic>?)?.cast<String>() ??
-          const [],
+          (json['hiddenOptions'] as List<dynamic>?)?.cast<String>() ?? const [],
       optionOrder:
-          (json['optionOrder'] as List<dynamic>?)?.cast<String>() ??
-          const [],
+          (json['optionOrder'] as List<dynamic>?)?.cast<String>() ?? const [],
     );
   }
 
@@ -84,18 +85,10 @@ List<PanelSettings> buildDefaultPanels() => [
     lockedExpanded: true,
   ),
   const PanelSettings(id: 'package', displayName: 'Applications'),
-  const PanelSettings(
-    id: 'pinned',
-    displayName: 'Pinned Apps',
-    visible: false,
-  ),
+  const PanelSettings(id: 'pinned', displayName: 'Pinned Apps', visible: false),
   const PanelSettings(id: 'audio', displayName: 'Audio'),
   const PanelSettings(id: 'common', displayName: 'General'),
-  const PanelSettings(
-    id: 'camera',
-    displayName: 'Camera',
-    visible: false,
-  ),
+  const PanelSettings(id: 'camera', displayName: 'Camera', visible: false),
   const PanelSettings(
     id: 'input',
     displayName: 'Input Control',
@@ -180,6 +173,16 @@ class WindowState {
 const double kMinUiScale = 0.8;
 const double kMaxUiScale = 1.2;
 
+/// scrcpy's --shortcut-mod keys, mapped to their names in words.
+const shortcutModNames = {
+  'lctrl': 'Left Ctrl',
+  'rctrl': 'Right Ctrl',
+  'lalt': 'Left Alt',
+  'ralt': 'Right Alt',
+  'lsuper': 'Left Super',
+  'rsuper': 'Right Super',
+};
+
 /// App-wide settings. Immutable, use [copyWith] to derive a new instance.
 class AppSettings {
   final List<PanelSettings> panelOrder;
@@ -200,6 +203,7 @@ class AppSettings {
   final List<String> shortcutMod;
   final bool checkForUpdatesOnStartup;
   final bool loggingEnabled;
+
   /// Release the user chose to skip; its update banner stays hidden.
   final String skippedUpdateVersion;
   final ScrcpyCommand? defaultPreset;

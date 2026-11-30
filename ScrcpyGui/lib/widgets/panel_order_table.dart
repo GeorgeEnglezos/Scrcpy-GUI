@@ -15,9 +15,6 @@ final _panelTitles = {
   for (final panel in buildDefaultPanels()) panel.id: panel.displayName,
 };
 
-/// The Command panel holds Run, so it cannot be hidden.
-const _alwaysShownPanelId = 'actions';
-
 class PanelOrderTable extends StatelessWidget {
   final List<PanelSettings> panels;
 
@@ -141,7 +138,7 @@ class _PanelRow extends StatelessWidget {
       );
     }
 
-    final alwaysShown = panel.id == _alwaysShownPanelId;
+    final alwaysShown = panel.id == PanelSettings.alwaysShownId;
 
     return Container(
       padding: const EdgeInsets.all(12),

@@ -4,6 +4,7 @@ import '../widgets/app_snackbar.dart';
 import '../widgets/command_panel.dart';
 import '../widgets/page_header.dart';
 import '../widgets/surrounding_panel.dart';
+import '../widgets/update_banner.dart';
 import '../services/log_service.dart';
 import '../services/settings_service.dart';
 import '../utils/command_executor.dart';
@@ -298,7 +299,13 @@ class _ResourcesPageState extends State<ResourcesPage> {
           Column(
             children: [
               if (_bannerRelease case final release?)
-                _buildUpdateBanner(release),
+                UpdateBanner(
+                  version: release.version,
+                  accent: Colors.orange,
+                  onDownload: () =>
+                      UpdateService.launchReleasePage(release.downloadUrl),
+                  onDismiss: () => setState(() => _hideUpdateBanner = true),
+                ),
               PageHeader(
                 icon: Icons.info_outline,
                 title: 'Resources',
@@ -368,15 +375,12 @@ class _ResourcesPageState extends State<ResourcesPage> {
                                   return CommandPanel(
                                     command: cmd,
                                     showDelete: false,
-                                    onTap: () async {
-                                      await CommandExecutor.executeCommand(
-                                        context,
-                                        cmd,
-                                        source: 'Resources/HelpfulCommand',
-                                        showOutputOnSuccess: true,
-                                      );
-                                    },
-                                    onDownload: null,
+                                    onRun: () => CommandExecutor.executeCommand(
+                                      context,
+                                      cmd,
+                                      source: 'Resources/HelpfulCommand',
+                                      showOutputOnSuccess: true,
+                                    ),
                                   );
                                 }).toList(),
                               ),
@@ -464,84 +468,6 @@ class _ResourcesPageState extends State<ResourcesPage> {
         type: AppSnackBarType.error,
       );
     }
-  }
-
-  Widget _buildUpdateBanner(ReleaseInfo release) {
-    final isNightly = release.version.contains('nightly');
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.orange.withValues(alpha: 0.08),
-        border: Border(
-          bottom: BorderSide(
-            color: Colors.orange.withValues(alpha: 0.3),
-            width: 1,
-          ),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.orange.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(
-              isNightly ? Icons.science_outlined : Icons.update,
-              color: Colors.orange,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Row(
-              children: [
-                Text(
-                  isNightly ? 'Nightly Build Available' : 'Update Available',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: context.appTextPrimary,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.orange.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    'v${release.version}',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.orange,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 16),
-          ElevatedButton(
-            onPressed: () =>
-                UpdateService.launchReleasePage(release.downloadUrl),
-            child: Text(isNightly ? 'Download Nightly' : 'Download Update'),
-          ),
-          const SizedBox(width: 12),
-          IconButton(
-            onPressed: () => setState(() => _hideUpdateBanner = true),
-            icon: Icon(Icons.close, color: context.appTextSecondary, size: 20),
-            tooltip: 'Dismiss',
-          ),
-        ],
-      ),
-    );
   }
 }
 

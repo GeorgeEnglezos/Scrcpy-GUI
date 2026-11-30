@@ -19,13 +19,13 @@ import '../utils/command_syntax_highlighter.dart';
 /// - Copy to clipboard functionality
 /// - Optional delete action
 /// - Optional download action
-/// - Tap interaction support
+/// - Optional Run button
 ///
 /// Example:
 /// ```dart
 /// CommandPanel(
 ///   command: 'scrcpy --record output.mp4 --audio-codec opus',
-///   onTap: () => executeCommand(),
+///   onRun: () => executeCommand(),
 ///   onDelete: () => deleteCommand(),
 ///   showDelete: true,
 /// )
@@ -41,9 +41,6 @@ class CommandPanel extends StatelessWidget {
   /// Builds the text Copy puts on the clipboard at the moment it is pressed;
   /// [command] when omitted.
   final String Function()? copyText;
-
-  /// Callback when the panel is tapped
-  final VoidCallback? onTap;
 
   /// Optional leading content shown before the command text.
   final Widget? leading;
@@ -79,7 +76,6 @@ class CommandPanel extends StatelessWidget {
     this.displayCommand,
     this.copyText,
     this.leading,
-    this.onTap,
     this.onRun,
     this.runOnRowTap = true,
     this.onDelete,
@@ -98,7 +94,7 @@ class CommandPanel extends StatelessWidget {
     final note = this.note;
     return InkWell(
       // A row with a Run button also runs when the row itself is clicked.
-      onTap: onTap ?? (runOnRowTap ? onRun : null),
+      onTap: runOnRowTap ? onRun : null,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),

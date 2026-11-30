@@ -45,12 +45,8 @@ class _SettingsPageState extends State<SettingsPage> {
       MultiSelectController<String>();
 
   final List<DropdownItem<String>> _shortcutModItems = [
-    DropdownItem(label: 'lctrl', value: 'lctrl'),
-    DropdownItem(label: 'rctrl', value: 'rctrl'),
-    DropdownItem(label: 'lalt', value: 'lalt'),
-    DropdownItem(label: 'ralt', value: 'ralt'),
-    DropdownItem(label: 'lsuper', value: 'lsuper'),
-    DropdownItem(label: 'rsuper', value: 'rsuper'),
+    for (final mod in shortcutModNames.keys)
+      DropdownItem(label: mod, value: mod),
   ];
 
   @override
@@ -148,10 +144,9 @@ class _SettingsPageState extends State<SettingsPage> {
     final found = await AdbService.hasScrcpyIn(result);
     if (!mounted) return;
     if (!found) {
-      final exeName = Platform.isWindows ? 'scrcpy.exe' : 'scrcpy';
       showAppSnackBar(
         context,
-        'No $exeName in that folder.',
+        'No ${AdbService.scrcpyExeName} in that folder.',
         type: AppSnackBarType.error,
       );
       return;

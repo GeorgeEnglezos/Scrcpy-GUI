@@ -74,8 +74,12 @@ class AdbService {
   static String get scrcpyExecutable {
     final dir = SettingsService.currentSettings?.scrcpyDirectory ?? '';
     if (dir.isEmpty) return 'scrcpy';
-    return p.join(dir, Platform.isWindows ? 'scrcpy.exe' : 'scrcpy');
+    return p.join(dir, scrcpyExeName);
   }
+
+  /// The scrcpy executable's file name on this platform.
+  static String get scrcpyExeName =>
+      Platform.isWindows ? 'scrcpy.exe' : 'scrcpy';
 
   /// Whether [directory] contains the platform's scrcpy executable.
   ///
@@ -84,8 +88,7 @@ class AdbService {
   /// [ShellRunner.hostFileExists] so that under Flatpak the check runs on the
   /// same host that will actually run scrcpy, not the sandbox's limited view.
   static Future<bool> hasScrcpyIn(String directory) {
-    final exeName = Platform.isWindows ? 'scrcpy.exe' : 'scrcpy';
-    return ShellRunner.hostFileExists(p.join(directory, exeName));
+    return ShellRunner.hostFileExists(p.join(directory, scrcpyExeName));
   }
 
   /// Test-only override for the WinGet packages root, so the on-disk search

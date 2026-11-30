@@ -35,6 +35,7 @@ import 'widgets/setup_wizard_dialog.dart';
 import 'widgets/app_snackbar.dart';
 import 'widgets/sidebar.dart';
 import 'widgets/ui_scale.dart';
+import 'widgets/update_banner.dart';
 import 'services/update_service.dart';
 
 Future<void> main() async {
@@ -90,7 +91,9 @@ Future<void> main() async {
         ),
         ChangeNotifierProvider<CommandNotifier>.value(value: commandNotifier),
         ChangeNotifierProvider<AppIconController>.value(value: iconController),
-        ChangeNotifierProvider<ColorThemeNotifier>.value(value: colorThemeNotifier),
+        ChangeNotifierProvider<ColorThemeNotifier>.value(
+          value: colorThemeNotifier,
+        ),
         ChangeNotifierProvider<LogService>.value(value: LogService.instance),
       ],
       child: ScrcpyGuiApp(settings: settings),
@@ -261,15 +264,11 @@ class _ScrcpyGuiAppState extends State<ScrcpyGuiApp> {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(preset.primary, fieldBorder: preset.fieldBorder),
       darkTheme: AppTheme.dark(preset.primary, fieldBorder: preset.fieldBorder),
-      themeMode: preset.brightness == 'dark'
-          ? ThemeMode.dark
-          : ThemeMode.light,
+      themeMode: preset.brightness == 'dark' ? ThemeMode.dark : ThemeMode.light,
       // child is non-null because home is always provided below; MaterialApp
       // only passes null to builder when it has no route to render.
-      builder: (context, child) => UiScale(
-        scale: _currentSettings.uiScale,
-        child: child!,
-      ),
+      builder: (context, child) =>
+          UiScale(scale: _currentSettings.uiScale, child: child!),
       home: SetupWizardGate(
         enabled: !_currentSettings.setupCompleted,
         child: Scaffold(
@@ -300,8 +299,15 @@ class _ScrcpyGuiAppState extends State<ScrcpyGuiApp> {
               Expanded(
                 child: Column(
                   children: [
-                    if (_updateResult != null && !_hideBanner)
-                      _buildUpdateBanner(context),
+                    if (_updateResult case final update? when !_hideBanner)
+                      UpdateBanner(
+                        version: update.latestVersion,
+                        accent: context.appPrimary,
+                        onDownload: () =>
+                            UpdateService.launchReleasePage(update.downloadUrl),
+                        onSkip: _skipUpdateVersion,
+                        onDismiss: () => setState(() => _hideBanner = true),
+                      ),
                     Expanded(
                       child: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 250),
@@ -314,88 +320,6 @@ class _ScrcpyGuiAppState extends State<ScrcpyGuiApp> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildUpdateBanner(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 8),
-      decoration: BoxDecoration(
-        color: context.appPrimary.withValues(alpha: 0.1),
-        border: Border(
-          bottom: BorderSide(
-            color: context.appPrimary.withValues(alpha: 0.3),
-            width: 1,
-          ),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: context.appPrimary.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(Icons.update, color: context.appPrimary, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Row(
-              children: [
-                Text(
-                  'Update Available',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: context.appTextPrimary,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: context.appPrimary.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    'v${_updateResult!.latestVersion}',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: context.appPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 16),
-          ElevatedButton(
-            onPressed: () =>
-                UpdateService.launchReleasePage(_updateResult?.downloadUrl),
-            child: const Text('Download Update'),
-          ),
-          const SizedBox(width: 8),
-          TextButton(
-            onPressed: _skipUpdateVersion,
-            child: const Text('Skip this version'),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            onPressed: () => setState(() => _hideBanner = true),
-            icon: Icon(
-              Icons.close,
-              color: context.appTextSecondary,
-              size: 20,
-            ),
-            tooltip: 'Dismiss',
-          ),
-        ],
       ),
     );
   }

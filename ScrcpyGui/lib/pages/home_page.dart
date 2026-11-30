@@ -118,7 +118,7 @@ class _HomePageState extends State<HomePage> {
         final int columnCount = isSingleColumn ? 1 : 2;
         // The Command panel holds Run, so a stored visible: false is ignored.
         final visiblePanels = panelOrder
-            .where((p) => p.visible || p.id == 'actions')
+            .where((p) => p.visible || p.id == PanelSettings.alwaysShownId)
             .toList();
 
         return Scaffold(
