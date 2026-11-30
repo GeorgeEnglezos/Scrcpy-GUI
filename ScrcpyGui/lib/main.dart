@@ -6,6 +6,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:scrcpy_gui_prod/pages/app_drawer_page.dart';
 import 'package:scrcpy_gui_prod/pages/scripts_page.dart';
@@ -116,6 +117,7 @@ class _ScrcpyGuiAppState extends State<ScrcpyGuiApp> {
   late AppSettings _currentSettings;
   UpdateService? _updateResult;
   bool _hideBanner = false;
+  String? _version;
 
   /// A context under [MaterialApp] for the startup snackbar.
   final _shellKey = GlobalKey();
@@ -127,6 +129,9 @@ class _ScrcpyGuiAppState extends State<ScrcpyGuiApp> {
     selectedIndex = _getInitialTabIndex();
     SettingsService().appSettingsNotifier.addListener(_onSettingsChanged);
     _checkUpdateOnStartup();
+    PackageInfo.fromPlatform().then((info) {
+      if (mounted) setState(() => _version = info.version);
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _showLoadWarnings());
   }
 
@@ -277,6 +282,7 @@ class _ScrcpyGuiAppState extends State<ScrcpyGuiApp> {
                 showBatFilesTab: _currentSettings.showBatFilesTab,
                 showAppDrawerTab: _currentSettings.showAppDrawerTab,
                 showLogsTab: _currentSettings.loggingEnabled,
+                version: _version,
                 onItemSelected: (index) {
                   final notifier = Provider.of<CommandNotifier>(
                     context,

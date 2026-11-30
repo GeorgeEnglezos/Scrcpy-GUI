@@ -37,4 +37,26 @@ void main() {
       ),
     );
   });
+
+  testWidgets('shows the app version at the bottom', (tester) async {
+    await tester.pumpWidget(
+      themedApp(
+        Scaffold(
+          body: Sidebar(
+            selectedIndex: 0,
+            onItemSelected: (_) {},
+            version: '1.2.3',
+          ),
+        ),
+      ),
+    );
+
+    final version = find.text('v1.2.3');
+    expect(version, findsOneWidget);
+    // Pinned under the scrolling item list, not scrolled away with it.
+    expect(
+      tester.getTopLeft(version).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(find.byType(ListView)).dy),
+    );
+  });
 }

@@ -34,6 +34,9 @@ class Sidebar extends StatelessWidget {
   /// Whether to show the Logs tab (only when logging is enabled in settings)
   final bool showLogsTab;
 
+  /// App version shown at the bottom; null until it has been read.
+  final String? version;
+
   /// Creates a navigation sidebar.
   const Sidebar({
     super.key,
@@ -42,6 +45,7 @@ class Sidebar extends StatelessWidget {
     this.showBatFilesTab = true,
     this.showAppDrawerTab = true,
     this.showLogsTab = false,
+    this.version,
   });
 
   @override
@@ -131,6 +135,14 @@ class Sidebar extends StatelessWidget {
                 },
               ),
             ),
+            if (version != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  'v$version',
+                  style: TextStyle(color: textColor, fontSize: 12),
+                ),
+              ),
           ],
         ),
       ),
