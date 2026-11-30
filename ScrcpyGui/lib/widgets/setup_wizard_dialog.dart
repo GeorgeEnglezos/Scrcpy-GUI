@@ -433,13 +433,13 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
         if (_scrcpyOnPath)
           _statusLine(
             Icons.check_circle,
-            AppColors.runGreen,
+            AppColors.successGreen,
             'scrcpy found on your system PATH',
           )
         else if (_pinnedDirHasScrcpy)
           _statusLine(
             Icons.check_circle,
-            AppColors.runGreen,
+            AppColors.successGreen,
             'scrcpy found at ${_settings.scrcpyDirectory}',
           )
         else ...[
@@ -457,7 +457,7 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
           adbReachable ? Icons.check_circle : Icons.info_outline,
           // adb is informational and never blocks progress, so it never uses
           // the error color, not even while still checking or not found.
-          adbReachable ? AppColors.runGreen : context.appTextSecondary,
+          adbReachable ? AppColors.successGreen : context.appTextSecondary,
           _adbStatusLabel,
         ),
       ],
@@ -733,7 +733,7 @@ class _SetupWizardDialogState extends State<SetupWizardDialog> {
             const SizedBox(height: 12),
             _statusLine(
               Icons.check_circle,
-              AppColors.runGreen,
+              AppColors.successGreen,
               '${_loadedIconCount(controller)} of ${controller.labels.length} '
               'apps have an icon. Re-run above, or carry on and finish in the '
               'App Drawer.',

@@ -86,8 +86,8 @@ class AppTheme {
 
   /// Confirm button inside a destructive dialog.
   static final ButtonStyle destructiveFilled = ElevatedButton.styleFrom(
-    backgroundColor: AppColors.error,
-    foregroundColor: onColor(AppColors.error),
+    backgroundColor: AppColors.actionRed,
+    foregroundColor: onColor(AppColors.actionRed),
   );
 
   /// App-wide default elevated-button look: primary background, a label color

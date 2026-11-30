@@ -20,17 +20,15 @@ class AppColors {
   static const error = Color(0xFFEF4444);
 
   // Button colors
-  /// Favorite button color (red)
-  static const favoriteRed = Color(0xFFEF4444);
+  // Button fills are deep enough that onColor() picks a white icon.
+  /// Favorite, Stop and destructive-confirm button color (red)
+  static const actionRed = Color(0xFFDC2626);
 
-  /// Run/Start button color (green)
-  static const runGreen = Color(0xFF22C55E);
+  /// Run and Connect button color (green)
+  static const actionGreen = Color(0xFF15803D);
 
-  /// Connect button color (green)
-  static const connectGreen = Color(0xFF22C55E);
-
-  /// Stop button color (red)
-  static const stopRed = Color(0xFFEF4444);
+  /// Success status color (bright green, for text and icons on dark surfaces)
+  static const successGreen = Color(0xFF22C55E);
 
   /// Primary color for recording panel
   static const recordingPrimary = Color(0xFFEF4444);

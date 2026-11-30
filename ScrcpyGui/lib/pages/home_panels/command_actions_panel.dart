@@ -170,8 +170,8 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                 : null,
                             icon: const Icon(Icons.play_arrow, size: 22),
                             style: IconButton.styleFrom(
-                              backgroundColor: AppColors.runGreen,
-                              foregroundColor: onColor(AppColors.runGreen),
+                              backgroundColor: AppColors.actionGreen,
+                              foregroundColor: onColor(AppColors.actionGreen),
                               disabledBackgroundColor: Colors.grey.shade300,
                               disabledForegroundColor: Colors.grey.shade500,
                               padding: const EdgeInsets.all(12),
@@ -195,8 +195,8 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                 : null,
                             icon: const Icon(Icons.favorite, size: 22),
                             style: IconButton.styleFrom(
-                              backgroundColor: AppColors.favoriteRed,
-                              foregroundColor: onColor(AppColors.favoriteRed),
+                              backgroundColor: AppColors.actionRed,
+                              foregroundColor: onColor(AppColors.actionRed),
                               disabledBackgroundColor: Colors.grey.shade300,
                               disabledForegroundColor: Colors.grey.shade500,
                               padding: const EdgeInsets.all(12),
@@ -301,9 +301,9 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                       )
                                     : const Icon(Icons.wifi, size: 22),
                                 style: IconButton.styleFrom(
-                                  backgroundColor: AppColors.connectGreen,
+                                  backgroundColor: AppColors.actionGreen,
                                   foregroundColor:
-                                      onColor(AppColors.connectGreen),
+                                      onColor(AppColors.actionGreen),
                                   disabledBackgroundColor:
                                       Colors.grey.shade300,
                                   disabledForegroundColor:
@@ -342,8 +342,8 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
                                     : null,
                                 icon: const Icon(Icons.close, size: 22),
                                 style: IconButton.styleFrom(
-                                  backgroundColor: AppColors.stopRed,
-                                  foregroundColor: onColor(AppColors.stopRed),
+                                  backgroundColor: AppColors.actionRed,
+                                  foregroundColor: onColor(AppColors.actionRed),
                                   disabledBackgroundColor:
                                       Colors.grey.shade300,
                                   disabledForegroundColor:
