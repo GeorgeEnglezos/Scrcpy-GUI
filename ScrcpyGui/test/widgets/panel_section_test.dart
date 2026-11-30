@@ -47,7 +47,27 @@ void main() {
     );
 
     expect(find.byIcon(Icons.expand_more), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
     await tester.tap(find.text('Games'));
     expect(taps, 1);
+  });
+
+  testWidgets('a header without a count shows no pill', (tester) async {
+    await tester.pumpWidget(
+      themedApp(
+        const Scaffold(
+          body: PanelSectionHeader(
+            icon: Icons.headphones,
+            title: 'Audio',
+            accentColor: Colors.blue,
+            open: true,
+          ),
+        ),
+        theme: AppTheme.dark(const Color(0xFF00AAFF)),
+      ),
+    );
+
+    expect(find.text('Audio'), findsOneWidget);
+    expect(find.byType(Text), findsOneWidget);
   });
 }

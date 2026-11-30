@@ -1,5 +1,6 @@
-/// The App Drawer's group panel look: a bordered card with a tinted header
-/// (icon chip, title, count pill). Shared with the Scripts tab.
+/// The shared panel look: a bordered card with a tinted header (icon chip,
+/// title, optional count pill). Used by the Home panels, the App Drawer and
+/// the Scripts tab.
 library;
 
 import 'package:flutter/material.dart';
@@ -19,7 +20,9 @@ BoxDecoration panelDecoration(Color accentColor) => BoxDecoration(
 class PanelSectionHeader extends StatelessWidget {
   final IconData icon;
   final String title;
-  final int count;
+
+  /// Shown as a pill after the title; null shows none.
+  final int? count;
   final Color accentColor;
 
   /// Content shows below: squares the bottom corners and adds a divider.
@@ -31,7 +34,7 @@ class PanelSectionHeader extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.count,
+    this.count,
     required this.accentColor,
     required this.open,
     this.onTap,
@@ -40,22 +43,21 @@ class PanelSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(kPanelRadius);
+    final count = this.count;
+    final radius = open
+        ? const BorderRadius.vertical(top: Radius.circular(kPanelRadius))
+        : BorderRadius.circular(kPanelRadius);
     return InkWell(
       onTap: onTap,
       borderRadius: radius,
       child: Container(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: accentColor.withValues(alpha: 0.1),
-          borderRadius: open
-              ? const BorderRadius.vertical(top: Radius.circular(kPanelRadius))
-              : radius,
+          borderRadius: radius,
           border: open
               ? Border(
-                  bottom: BorderSide(
-                    color: accentColor.withValues(alpha: 0.25),
-                  ),
+                  bottom: BorderSide(color: accentColor.withValues(alpha: 0.3)),
                 )
               : null,
         ),
@@ -67,7 +69,7 @@ class PanelSectionHeader extends StatelessWidget {
                 color: accentColor.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(icon, size: 18, color: accentColor),
+              child: Icon(icon, color: accentColor),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -79,30 +81,32 @@ class PanelSectionHeader extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: context.appTextPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      '$count',
-                      style: TextStyle(
-                        color: accentColor,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                  if (count != null) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: accentColor.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '$count',
+                        style: TextStyle(
+                          color: accentColor,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

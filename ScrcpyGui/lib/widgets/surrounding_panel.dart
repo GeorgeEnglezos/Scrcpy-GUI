@@ -9,6 +9,7 @@ import '../services/settings_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme_colors.dart';
 import 'app_snackbar.dart';
+import 'panel_section.dart';
 
 class SurroundingPanel extends StatefulWidget {
   final IconData icon;
@@ -104,93 +105,55 @@ class _SurroundingPanelState extends State<SurroundingPanel> {
   @override
   Widget build(BuildContext context) {
     final accent = panelColors[widget.panelType] ?? context.appPrimary;
-    final border = accent.withValues(alpha: 0.3);
     final cleared = widget.clearedCommand;
     final notifier = cleared == null ? null : context.watch<CommandNotifier>();
     final count = notifier == null
         ? 0
         : changedOptionCount(notifier.current, cleared!);
-    final radius = BorderRadius.circular(12);
-    final topRadius = const BorderRadius.vertical(top: Radius.circular(12));
-
     return Container(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        border: Border.all(color: border),
-      ),
+      decoration: panelDecoration(accent),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          InkWell(
+          PanelSectionHeader(
+            icon: widget.icon,
+            title: widget.title,
+            accentColor: accent,
+            open: isExpanded,
             onTap: _isLockedExpanded
                 ? null
                 : () {
                     setState(() => isExpanded = !isExpanded);
                     widget.onExpandedChanged?.call(isExpanded);
                   },
-            borderRadius: isExpanded ? topRadius : radius,
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.1),
-                borderRadius: isExpanded ? topRadius : radius,
-                border: isExpanded
-                    ? Border(bottom: BorderSide(color: border))
-                    : null,
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(widget.icon, color: accent),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      widget.title,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: context.appTextPrimary,
-                      ),
-                    ),
-                  ),
-                  if (widget.onEditOptions != null)
-                    IconButton(
-                      onPressed: widget.onEditOptions,
-                      icon: Icon(Icons.edit_outlined, color: accent, size: 20),
-                      tooltip: 'Show or hide ${widget.title} options',
-                    ),
-                  if (widget.onSaveDefaultPressed != null)
-                    IconButton(
-                      onPressed: _saveDefault,
-                      icon: Icon(Icons.save_outlined, color: accent, size: 20),
-                      tooltip: 'Save the whole command as your default',
-                    ),
-                  if (notifier != null)
-                    IconButton(
-                      onPressed: count == 0
-                          ? null
-                          : () => _clear(notifier, count),
-                      icon: Icon(Icons.cleaning_services, size: 20),
-                      color: accent,
-                      tooltip: count == 0
-                          ? 'Nothing to clear in ${widget.title}'
-                          : 'Clear the $count option${count == 1 ? '' : 's'} in ${widget.title}',
-                    ),
-                  if (!_isLockedExpanded)
-                    Icon(
-                      isExpanded ? Icons.expand_less : Icons.expand_more,
-                      color: accent,
-                    ),
-                ],
-              ),
-            ),
+            trailing: [
+              if (widget.onEditOptions != null)
+                IconButton(
+                  onPressed: widget.onEditOptions,
+                  icon: Icon(Icons.edit_outlined, color: accent, size: 20),
+                  tooltip: 'Show or hide ${widget.title} options',
+                ),
+              if (widget.onSaveDefaultPressed != null)
+                IconButton(
+                  onPressed: _saveDefault,
+                  icon: Icon(Icons.save_outlined, color: accent, size: 20),
+                  tooltip: 'Save the whole command as your default',
+                ),
+              if (notifier != null)
+                IconButton(
+                  onPressed: count == 0 ? null : () => _clear(notifier, count),
+                  icon: Icon(Icons.cleaning_services, size: 20),
+                  color: accent,
+                  tooltip: count == 0
+                      ? 'Nothing to clear in ${widget.title}'
+                      : 'Clear the $count option${count == 1 ? '' : 's'} in ${widget.title}',
+                ),
+              if (!_isLockedExpanded)
+                Icon(
+                  isExpanded ? Icons.expand_less : Icons.expand_more,
+                  color: accent,
+                ),
+            ],
           ),
           AnimatedSize(
             duration: const Duration(milliseconds: 200),
