@@ -68,4 +68,25 @@ void main() {
 
     expect(await favoritesOf(service), ['a', 'c']);
   });
+
+  // Undo on the Most Used list must bring back the run count, not just the row.
+  test('a removed most-used entry is restored with its count', () async {
+    final service = CommandsService();
+    await service.saveCommands(CommandsData(mostUsed: {'a': 3, 'b': 1}));
+
+    final count = await service.removeFromMostUsed('a');
+    expect(count, 3);
+    expect((await service.loadCommands()).mostUsed, {'b': 1});
+
+    await service.restoreMostUsed('a', count!);
+    expect((await service.loadCommands()).mostUsed, {'a': 3, 'b': 1});
+  });
+
+  test('removing a missing most-used entry returns null', () async {
+    final service = CommandsService();
+    await service.saveCommands(CommandsData(mostUsed: {'a': 3}));
+
+    expect(await service.removeFromMostUsed('x'), isNull);
+    expect((await service.loadCommands()).mostUsed, {'a': 3});
+  });
 }
