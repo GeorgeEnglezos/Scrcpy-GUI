@@ -511,14 +511,14 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
       builder: (context, constraints) {
         const gridPadding = 16.0;
         const spacing = 8.0;
-        final crossAxisCount = (constraints.maxWidth / _kGridMinTileWidth)
-            .floor()
-            .clamp(3, 12);
-        final tileWidth =
-            (constraints.maxWidth -
-                gridPadding * 2 -
-                spacing * (crossAxisCount - 1)) /
-            crossAxisCount;
+        // Tiles sit inside a section: list padding, its 1 px border and 24 px
+        // content padding on each side. Sizing from this width fills each row.
+        final contentWidth = constraints.maxWidth - gridPadding * 2 - 2 - 48;
+        final perRow =
+            ((contentWidth + spacing) / (_kGridMinTileWidth + spacing))
+                .floor()
+                .clamp(3, 12);
+        final tileWidth = (contentWidth - spacing * (perRow - 1)) / perRow;
 
         final visibleSet = visible.toSet();
 
@@ -536,13 +536,6 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
             .where((pkg) => !groupedPackages.contains(pkg))
             .toList();
 
-        // Width the old Wrap had inside a section: list padding, the 1 px
-        // section border and the 24 px content padding on each side.
-        final perRow = tilesPerRow(
-          constraints.maxWidth - gridPadding * 2 - 2 - 48,
-          tileWidth,
-          spacing,
-        );
         Widget grid(List<String> packages) =>
             _buildWrappedGrid(controller, packages, perRow, spacing, tileWidth);
         const sectionGap = SliverToBoxAdapter(child: SizedBox(height: 16));
@@ -898,8 +891,8 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     );
   }
 
-  /// Rows of [perRow] fixed-size tiles, laid out like the Wrap they replace
-  /// (left-aligned, [spacing] between tiles and rows) but built lazily.
+  /// Rows of [perRow] fixed-size tiles with [spacing] between tiles and rows,
+  /// built lazily.
   Widget _buildWrappedGrid(
     AppIconController controller,
     List<String> packages,

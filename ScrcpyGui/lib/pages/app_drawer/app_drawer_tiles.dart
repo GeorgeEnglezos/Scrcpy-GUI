@@ -4,7 +4,6 @@ library;
 
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -223,17 +222,6 @@ class _AppTileState extends State<AppTile> {
 /// Opens a tile's context menu from the keyboard (Shift+F10 or the menu key).
 class _OpenMenuIntent extends Intent {
   const _OpenMenuIntent();
-}
-
-/// How many [tileWidth] tiles fit on one line of [width], using the same
-/// line-break rule as [Wrap] so a lazily built grid matches it exactly.
-int tilesPerRow(double width, double tileWidth, double spacing) {
-  // Wrap fits n tiles while n * tileWidth + (n - 1) * spacing <= width.
-  if (tileWidth + spacing <= 0) return 1;
-  final fit =
-      ((width + spacing + precisionErrorTolerance) / (tileWidth + spacing))
-          .floor();
-  return fit < 1 ? 1 : fit;
 }
 
 /// Compact checkbox + label row used by the fetch-method cards and dialogs.

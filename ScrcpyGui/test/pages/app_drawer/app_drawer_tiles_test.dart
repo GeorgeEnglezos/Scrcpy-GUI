@@ -8,65 +8,6 @@ import '../../helpers/themed_app.dart';
 Widget _themed(Widget child) => themedApp(Scaffold(body: child));
 
 void main() {
-  group('tilesPerRow', () {
-    // The App Drawer used to lay tiles out with a Wrap and now builds rows
-    // lazily. Its tile width assumes more room than the Wrap actually had, so
-    // the Wrap often fit one tile fewer than the column count. The lazy rows
-    // must break at exactly the same place or every tile moves.
-    testWidgets('breaks lines exactly where a Wrap does', (tester) async {
-      const spacing = 8.0;
-      tester.view.physicalSize = const Size(2000, 2000);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-      for (var maxWidth = 400.0; maxWidth <= 1900; maxWidth += 37) {
-        final columns = (maxWidth / 110).floor().clamp(3, 12);
-        final tileWidth =
-            (maxWidth - 32 - spacing * (columns - 1)) / columns;
-        final wrapWidth = maxWidth - 32 - 2 - 48;
-
-        await tester.pumpWidget(
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: SizedBox(
-                width: wrapWidth,
-                child: Wrap(
-                  spacing: spacing,
-                  runSpacing: spacing,
-                  children: [
-                    for (var i = 0; i < 30; i++)
-                      SizedBox(
-                        key: ValueKey(i),
-                        width: tileWidth,
-                        height: tileWidth,
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-
-        final onFirstLine = [
-          for (var i = 0; i < 30; i++)
-            if (tester.getTopLeft(find.byKey(ValueKey(i))).dy == 0) i,
-        ].length;
-
-        expect(
-          tilesPerRow(wrapWidth, tileWidth, spacing),
-          onFirstLine,
-          reason: 'maxWidth $maxWidth',
-        );
-      }
-    });
-
-    test('always fits at least one tile', () {
-      expect(tilesPerRow(50, 100, 8), 1);
-      expect(tilesPerRow(500, -10, 8), 1);
-    });
-  });
-
   group('AppTile keyboard', () {
     late int taps;
     late Offset? menuAt;

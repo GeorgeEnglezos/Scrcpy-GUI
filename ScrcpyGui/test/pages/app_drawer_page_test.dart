@@ -38,8 +38,12 @@ void main() {
   late _FakeController controller;
   late DeviceManagerService devices;
 
-  Future<void> pumpPage(WidgetTester tester, int appCount) async {
-    tester.view.physicalSize = const Size(1200, 800);
+  Future<void> pumpPage(
+    WidgetTester tester,
+    int appCount, {
+    double width = 1200,
+  }) async {
+    tester.view.physicalSize = Size(width, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
@@ -76,6 +80,26 @@ void main() {
       tester.widgetList(find.byType(AppTile, skipOffstage: false)).length,
       lessThan(600),
     );
+  });
+
+  testWidgets('tile rows fill the section with no gap on the right', (
+    tester,
+  ) async {
+    for (final width in [700.0, 1000.0, 1200.0, 1650.0]) {
+      // Unmount first so each width starts a fresh page that loads its apps.
+      await tester.pumpWidget(const SizedBox());
+      await pumpPage(tester, 40, width: width);
+
+      final rects = tester.widgetList(find.byType(AppTile)).map(
+        (t) => tester.getRect(find.byWidget(t)),
+      );
+      final left = rects.map((r) => r.left).reduce((a, b) => a < b ? a : b);
+      final right = rects.map((r) => r.right).reduce((a, b) => a > b ? a : b);
+
+      // The section's padding is the same on both sides, so a full row
+      // leaves the same margin on the right as on the left.
+      expect(width - right, closeTo(left, 0.5), reason: 'width $width');
+    }
   });
 
   testWidgets('shows the shared header with the app count', (tester) async {
