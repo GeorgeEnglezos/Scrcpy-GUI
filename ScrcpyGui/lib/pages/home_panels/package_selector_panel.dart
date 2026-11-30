@@ -72,6 +72,7 @@ class _PackageSelectorPanelState extends State<PackageSelectorPanel> {
     }
 
     final cachedLabels = await AppIconCache.loadCachedLabels();
+    if (!mounted) return;
     final mergedLabels = {
       for (var entry in info.packageLabels.entries)
         entry.key:

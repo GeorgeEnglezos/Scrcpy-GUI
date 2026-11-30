@@ -19,7 +19,7 @@ class DisabledFade extends StatelessWidget {
 
 /// Hover text for a custom input. A disabled input leads with why it is
 /// disabled (bold, first line), followed by its normal [message].
-class OptionTooltip extends StatelessWidget {
+class OptionTooltip extends StatefulWidget {
   final String? message;
   final String? disabledReason;
   final Widget child;
@@ -32,9 +32,19 @@ class OptionTooltip extends StatelessWidget {
   });
 
   @override
+  State<OptionTooltip> createState() => _OptionTooltipState();
+}
+
+class _OptionTooltipState extends State<OptionTooltip> {
+  // Adding or dropping the Tooltip moves the child; the key keeps its state
+  // (a search bar's OverlayPortal breaks if it is rebuilt from scratch).
+  final _childKey = GlobalKey();
+
+  @override
   Widget build(BuildContext context) {
-    final reason = disabledReason;
-    final text = message;
+    final reason = widget.disabledReason;
+    final text = widget.message;
+    final child = KeyedSubtree(key: _childKey, child: widget.child);
     if (reason == null && text == null) return child;
     return Tooltip(
       richMessage: TextSpan(
