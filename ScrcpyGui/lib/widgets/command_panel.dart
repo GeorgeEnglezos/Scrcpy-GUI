@@ -44,6 +44,9 @@ class CommandPanel extends StatelessWidget {
   /// Optional leading content shown before the command text.
   final Widget? leading;
 
+  /// Shows a Run button when set.
+  final VoidCallback? onRun;
+
   /// Callback for the delete button
   final VoidCallback? onDelete;
 
@@ -63,6 +66,7 @@ class CommandPanel extends StatelessWidget {
     this.displayCommand,
     this.leading,
     this.onTap,
+    this.onRun,
     this.onDelete,
     this.onDownload,
     this.showDelete = true,
@@ -75,7 +79,8 @@ class CommandPanel extends StatelessWidget {
     final primaryTextColor = context.appTextPrimary;
     final secondaryTextColor = context.appTextSecondary;
     return InkWell(
-      onTap: onTap,
+      // A row with a Run button also runs when the row itself is clicked.
+      onTap: onTap ?? onRun,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
@@ -111,6 +116,14 @@ class CommandPanel extends StatelessWidget {
             const SizedBox(width: 12),
             Row(
               children: [
+                if (onRun != null) ...[
+                  OutlinedButton.icon(
+                    onPressed: onRun,
+                    icon: const Icon(Icons.play_arrow, size: 18),
+                    label: const Text('Run'),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 IconButton(
                   icon: const Icon(Icons.copy),
                   tooltip: "Copy to clipboard",
@@ -150,7 +163,9 @@ class CommandPanel extends StatelessWidget {
                     constraints: const BoxConstraints(),
                     onPressed: onDelete,
                   ),
-                ],
+                ] else if (onRun != null)
+                  // Keeps Run in the same column as rows that can be deleted.
+                  const SizedBox(width: 36),
               ],
             ),
           ],

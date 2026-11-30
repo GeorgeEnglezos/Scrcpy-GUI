@@ -58,7 +58,7 @@ class AppDrawerSettings {
 
   /// Single source of truth for the default app-launch command.
   static const String defaultCommand =
-      'scrcpy --pause-on-exit=if-error --new-display=1920x1080';
+      'scrcpy --pause-on-exit=if-error --new-display=1920x1080 --no-vd-system-decorations';
 
   AppDrawerSettings({
     this.appLaunchCommand = defaultCommand,

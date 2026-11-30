@@ -77,39 +77,20 @@ class DirectoryRow extends StatelessWidget {
 
             if (showOpenButton) ...[
               const SizedBox(width: 12),
-              ElevatedButton(
-                onPressed: onOpen,
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
-                child: const Text(
-                  'Open',
-                  style: TextStyle(color: Colors.white),
-                ),
-              ),
+              ElevatedButton(onPressed: onOpen, child: const Text('Open')),
             ],
 
             if (showBrowseButton) ...[
               const SizedBox(width: 12),
               ElevatedButton(
                 onPressed: onBrowse,
-                child: Text(
-                  'Browse...',
-                  style: TextStyle(color: context.appOnPrimary),
-                ),
+                child: const Text('Browse...'),
               ),
             ],
 
             if (onClear != null) ...[
               const SizedBox(width: 12),
-              ElevatedButton(
-                onPressed: onClear,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.red.shade700,
-                ),
-                child: const Text(
-                  'Clear',
-                  style: TextStyle(color: Colors.white),
-                ),
-              ),
+              ElevatedButton(onPressed: onClear, child: const Text('Clear')),
             ],
           ],
         ),

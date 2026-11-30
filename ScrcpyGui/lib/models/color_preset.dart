@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+/// Black or white, whichever reads better on [background]. 0.18 is the
+/// luminance where both give the same contrast.
+Color onColor(Color background) =>
+    background.computeLuminance() > 0.18 ? Colors.black : Colors.white;
+
 class ColorPreset {
   final String name;
   final String brightness; // 'dark' or 'light'
@@ -26,6 +31,13 @@ class ColorPreset {
     required this.hover,
     required this.commandSurface,
   });
+
+  /// Outline of inputs and checkboxes. 80% keeps 3:1 against the field on
+  /// every built-in preset (WCAG 1.4.11).
+  Color get fieldBorder => textSecondary.withValues(alpha: 0.8);
+
+  /// Label color for anything filled with [primary].
+  Color get onPrimary => onColor(primary);
 
   factory ColorPreset.fromJson(Map<String, dynamic> json) => ColorPreset(
     name: json['name'] as String,

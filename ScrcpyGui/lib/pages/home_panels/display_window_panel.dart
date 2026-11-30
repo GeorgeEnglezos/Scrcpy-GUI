@@ -18,7 +18,16 @@ class DisplayWindowPanel extends StatefulWidget {
 }
 
 class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
-  final List<String> rotationOptions = ['0', '90', '180', '270'];
+  final List<String> rotationOptions = [
+    '0',
+    '90',
+    '180',
+    '270',
+    'flip0',
+    'flip90',
+    'flip180',
+    'flip270',
+  ];
   final List<String> renderDriverOptions = [
     'direct3d',
     'opengl',
@@ -37,10 +46,9 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
     return SurroundingPanel(
       icon: Icons.crop_square,
       title: 'Display/Window',
-      showButton: true,
       panelType: 'Display/Window',
       onSaveDefaultPressed: () => notifier.saveDefault(),
-      onClearPressed: () => notifier.update(cmd.copyWith(
+      clearedCommand: cmd.copyWith(
         windowX: '',
         windowY: '',
         windowWidth: '',
@@ -53,7 +61,7 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
         renderFit: '',
         noWindowAspectRatioLock: false,
         keepActive: false,
-      )),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -66,7 +74,8 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
                   value: cmd.windowX,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(windowX: val)),
-                  tooltip: 'Set the initial window horizontal position. Default is "auto".',
+                  tooltip:
+                      'Set the initial window horizontal position. Default is "auto".',
                 ),
               ),
               const SizedBox(width: 16),
@@ -76,7 +85,8 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
                   value: cmd.windowY,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(windowY: val)),
-                  tooltip: 'Set the initial window vertical position. Default is "auto".',
+                  tooltip:
+                      'Set the initial window vertical position. Default is "auto".',
                 ),
               ),
               const SizedBox(width: 16),
@@ -86,7 +96,8 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
                   value: cmd.windowWidth,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(windowWidth: val)),
-                  tooltip: 'Set the initial window width. Default is 0 (automatic).',
+                  tooltip:
+                      'Set the initial window width. Default is 0 (automatic).',
                 ),
               ),
               const SizedBox(width: 16),
@@ -96,7 +107,8 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
                   value: cmd.windowHeight,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(windowHeight: val)),
-                  tooltip: 'Set the initial window height. Default is 0 (automatic).',
+                  tooltip:
+                      'Set the initial window height. Default is 0 (automatic).',
                 ),
               ),
             ],
@@ -106,14 +118,15 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
             children: [
               Expanded(
                 child: CustomSearchBar(
-                  hintText: 'Display Orientation (0°, 90°, 180°, 270°)',
+                  label: 'Display Orientation',
+                  restrictToSuggestions: true,
                   value: cmd.rotation.isEmpty ? null : cmd.rotation,
                   suggestions: rotationOptions,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(rotation: val)),
-                  onClear: () =>
-                      notifier.update(cmd.copyWith(rotation: '')),
-                  tooltip: 'Set the display orientation in degrees (0, 90, 180, 270). This only affects the client-side display, not recordings.',
+                  onClear: () => notifier.update(cmd.copyWith(rotation: '')),
+                  tooltip:
+                      'Set the display orientation in degrees (0, 90, 180, 270). This only affects the client-side display, not recordings.',
                 ),
               ),
               const SizedBox(width: 16),
@@ -123,7 +136,8 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
                   value: cmd.displayId,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(displayId: val)),
-                  tooltip: 'Specify the device display id to mirror. The available display ids can be listed by: scrcpy --list-displays. Default is 0.',
+                  tooltip:
+                      'Specify the device display id to mirror. The available display ids can be listed by: scrcpy --list-displays. Default is 0.',
                 ),
               ),
               const SizedBox(width: 16),
@@ -133,7 +147,8 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
                   value: cmd.displayBuffer,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(displayBuffer: val)),
-                  tooltip: 'Add a buffering delay (in milliseconds) before displaying video frames. This increases latency to compensate for jitter. Default is 0 (no buffering).',
+                  tooltip:
+                      'Add a buffering delay (in milliseconds) before displaying video frames. This increases latency to compensate for jitter. Default is 0 (no buffering).',
                 ),
               ),
             ],
@@ -144,14 +159,16 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
               Expanded(
                 flex: 2,
                 child: CustomSearchBar(
-                  hintText: 'Render Driver',
+                  label: 'Render Driver',
+                  restrictToSuggestions: true,
                   value: cmd.renderDriver.isEmpty ? null : cmd.renderDriver,
                   suggestions: renderDriverOptions,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(renderDriver: val)),
                   onClear: () =>
                       notifier.update(cmd.copyWith(renderDriver: '')),
-                  tooltip: 'Request SDL to use the given render driver (this is just a hint). Supported names: direct3d, opengl, opengles2, opengles, metal, software.',
+                  tooltip:
+                      'Request SDL to use the given render driver (this is just a hint). Supported names: direct3d, opengl, opengles2, opengles, metal, software.',
                 ),
               ),
               const SizedBox(width: 16),
@@ -161,7 +178,8 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
                   value: cmd.forceAdbForward,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(forceAdbForward: val)),
-                  tooltip: 'Do not attempt to use "adb reverse" to connect to the device.',
+                  tooltip:
+                      'Do not attempt to use "adb reverse" to connect to the device.',
                 ),
               ),
             ],
@@ -171,14 +189,15 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
             children: [
               Expanded(
                 child: CustomSearchBar(
-                  hintText: 'Render Fit',
+                  label: 'Render Fit',
+                  restrictToSuggestions: true,
                   value: cmd.renderFit.isEmpty ? null : cmd.renderFit,
                   suggestions: renderFitOptions,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(renderFit: val)),
-                  onClear: () =>
-                      notifier.update(cmd.copyWith(renderFit: '')),
-                  tooltip: 'How the video fits the window: letterbox (keep aspect ratio, add black bars), stretched (fill the window, ignore aspect ratio), unscaled (no scaling). Default is letterbox, or unscaled with Flex Display.',
+                  onClear: () => notifier.update(cmd.copyWith(renderFit: '')),
+                  tooltip:
+                      'How the video fits the window: letterbox (keep aspect ratio, add black bars), stretched (fill the window, ignore aspect ratio), unscaled (no scaling). Default is letterbox, or unscaled with Flex Display.',
                 ),
               ),
               const SizedBox(width: 16),
@@ -186,9 +205,11 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
                 child: CustomCheckbox(
                   label: 'No Aspect Ratio Lock',
                   value: cmd.noWindowAspectRatioLock,
-                  onChanged: (val) => notifier
-                      .update(cmd.copyWith(noWindowAspectRatioLock: val)),
-                  tooltip: 'Let the window be resized freely instead of keeping the device aspect ratio.',
+                  onChanged: (val) => notifier.update(
+                    cmd.copyWith(noWindowAspectRatioLock: val),
+                  ),
+                  tooltip:
+                      'Let the window be resized freely instead of keeping the device aspect ratio.',
                 ),
               ),
               const SizedBox(width: 16),
@@ -198,7 +219,8 @@ class _DisplayWindowPanelState extends State<DisplayWindowPanel> {
                   value: cmd.keepActive,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(keepActive: val)),
-                  tooltip: 'Keep the device screen on by periodically simulating user activity. Cannot be used with No Control.',
+                  tooltip:
+                      'Keep the device screen on by periodically simulating user activity. Cannot be used with No Control.',
                 ),
               ),
             ],

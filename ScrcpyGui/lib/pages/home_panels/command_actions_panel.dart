@@ -62,7 +62,6 @@ class _CommandActionsPanelState extends State<CommandActionsPanel> {
           title: 'Command',
           panelType: 'Default',
           panelId: 'actions',
-          showButton: false,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

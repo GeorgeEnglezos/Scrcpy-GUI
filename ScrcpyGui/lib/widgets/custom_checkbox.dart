@@ -62,59 +62,58 @@ class CustomCheckbox extends StatelessWidget {
     final checkbox = DisabledFade(
       enabled: enabled,
       child: SizedBox(
-        height: kRowHeight - 2, // slightly shorter than text input
+        height: kRowHeight,
+        // Drawn with the same InputDecorator as the text fields so the outline
+        // lines up exactly with them in a shared row.
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
           onTap: enabled ? () => onChanged(!value) : null,
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: kRowHorizontalPadding,
-            ),
-            decoration: BoxDecoration(
-              color: context.appInputFill,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: value
-                    ? context.appPrimary.withValues(alpha: activeAlpha)
-                    : textColor.withValues(alpha: 0.3),
-              ),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      color: value
-                          ? context.appTextPrimary.withValues(
+          child: InputDecorator(
+            isEmpty: true,
+            decoration: context
+                .fieldDecoration(
+                  label,
+                  suffix: Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: SizedBox(
+                      width: kCheckboxSize,
+                      height: kCheckboxSize,
+                      child: Checkbox(
+                        value: value,
+                        onChanged: enabled
+                            ? (val) => onChanged(val ?? false)
+                            : null,
+                        activeColor: context.appPrimary,
+                        checkColor: context.appOnPrimary,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: const VisualDensity(
+                          vertical: -4,
+                          horizontal: -4,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+                .copyWith(
+                  floatingLabelBehavior: FloatingLabelBehavior.never,
+                  labelStyle: TextStyle(
+                    color: value
+                        ? context.appTextPrimary.withValues(alpha: activeAlpha)
+                        : textColor,
+                    fontSize: kFontSize,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  enabledBorder: value
+                      ? OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(
+                            color: context.appPrimary.withValues(
                               alpha: activeAlpha,
-                            )
-                          : textColor,
-                      fontSize: kFontSize,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+                            ),
+                          ),
+                        )
+                      : null,
                 ),
-                SizedBox(
-                  width: kCheckboxSize,
-                  height: kCheckboxSize,
-                  child: Checkbox(
-                    value: value,
-                    onChanged: enabled
-                        ? (val) => onChanged(val ?? false)
-                        : null,
-                    activeColor: context.appPrimary,
-                    checkColor: context.appOnPrimary,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    visualDensity: const VisualDensity(
-                      vertical: -4,
-                      horizontal: -4,
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ),

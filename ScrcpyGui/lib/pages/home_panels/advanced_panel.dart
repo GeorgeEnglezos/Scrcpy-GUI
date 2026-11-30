@@ -34,16 +34,15 @@ class _AdvancedPanelState extends State<AdvancedPanel> {
     return SurroundingPanel(
       icon: Icons.settings_applications,
       title: 'Advanced/Developer',
-      showButton: true,
       panelType: 'Advanced',
       onSaveDefaultPressed: () => notifier.saveDefault(),
-      onClearPressed: () => notifier.update(cmd.copyWith(
+      clearedCommand: cmd.copyWith(
         verbosity: '',
         noCleanup: false,
         noDownsizeOnError: false,
         v4l2Sink: '',
         v4l2Buffer: '',
-      )),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -52,14 +51,15 @@ class _AdvancedPanelState extends State<AdvancedPanel> {
             children: [
               Expanded(
                 child: CustomSearchBar(
-                  hintText: 'Verbosity Level',
+                  label: 'Verbosity Level',
+                  restrictToSuggestions: true,
                   value: cmd.verbosity.isEmpty ? null : cmd.verbosity,
                   suggestions: verbosityOptions,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(verbosity: val)),
-                  onClear: () =>
-                      notifier.update(cmd.copyWith(verbosity: '')),
-                  tooltip: 'Set the log level (verbose, debug, info, warn or error). Default is info.',
+                  onClear: () => notifier.update(cmd.copyWith(verbosity: '')),
+                  tooltip:
+                      'Set the log level (verbose, debug, info, warn or error). Default is info.',
                 ),
               ),
               const SizedBox(width: 16),
@@ -69,7 +69,8 @@ class _AdvancedPanelState extends State<AdvancedPanel> {
                   value: cmd.noCleanup,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(noCleanup: val)),
-                  tooltip: 'By default, scrcpy removes the server binary from the device and restores the device state on exit. This option disables this cleanup.',
+                  tooltip:
+                      'By default, scrcpy removes the server binary from the device and restores the device state on exit. This option disables this cleanup.',
                 ),
               ),
               const SizedBox(width: 16),
@@ -79,7 +80,8 @@ class _AdvancedPanelState extends State<AdvancedPanel> {
                   value: cmd.noDownsizeOnError,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(noDownsizeOnError: val)),
-                  tooltip: 'By default, on MediaCodec error, scrcpy automatically tries again with a lower definition. This option disables this behavior.',
+                  tooltip:
+                      'By default, on MediaCodec error, scrcpy automatically tries again with a lower definition. This option disables this behavior.',
                 ),
               ),
             ],
@@ -93,7 +95,8 @@ class _AdvancedPanelState extends State<AdvancedPanel> {
                   value: cmd.v4l2Sink,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(v4l2Sink: val)),
-                  tooltip: 'Output to v4l2loopback device (e.g., /dev/videoN). This feature is only available on Linux.',
+                  tooltip:
+                      'Output to v4l2loopback device (e.g., /dev/videoN). This feature is only available on Linux.',
                 ),
               ),
               const SizedBox(width: 16),
@@ -104,7 +107,8 @@ class _AdvancedPanelState extends State<AdvancedPanel> {
                   value: cmd.v4l2Buffer,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(v4l2Buffer: val)),
-                  tooltip: 'Add a buffering delay (in milliseconds) before pushing frames. This increases latency to compensate for jitter. Default is 0 (no buffering). Linux only.',
+                  tooltip:
+                      'Add a buffering delay (in milliseconds) before pushing frames. This increases latency to compensate for jitter. Default is 0 (no buffering). Linux only.',
                 ),
               ),
             ],

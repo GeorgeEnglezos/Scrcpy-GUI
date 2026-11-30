@@ -4,6 +4,8 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import '../theme/app_theme_colors.dart';
+import '../services/settings_service.dart';
+import '../widgets/page_header.dart';
 import '../widgets/surrounding_panel.dart';
 
 class ShortcutsPage extends StatelessWidget {
@@ -104,10 +106,14 @@ class ShortcutsPage extends StatelessWidget {
       backgroundColor: context.appBackground,
       body: Column(
         children: [
-          _buildHeader(context),
+          PageHeader(
+            icon: Icons.keyboard,
+            title: 'Shortcuts',
+            subtitle: _modDescription(),
+          ),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(32),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final double width = constraints.maxWidth;
@@ -206,58 +212,19 @@ class ShortcutsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-      decoration: BoxDecoration(
-        color: context.appPrimary.withValues(alpha: 0.1),
-        border: Border(
-          bottom: BorderSide(
-            color: context.appPrimary.withValues(alpha: 0.3),
-            width: 1,
-          ),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: context.appPrimary.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(Icons.keyboard, color: context.appPrimary, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            'Scrcpy Shortcuts',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: context.appTextPrimary,
-            ),
-          ),
-          const SizedBox(width: 16),
-          Flexible(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: context.appPrimary.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: context.appPrimary.withValues(alpha: 0.4),
-                ),
-              ),
-              child: Text(
-                'MOD = Left Alt  or  Left Super (Win / Cmd)',
-                style: TextStyle(fontSize: 12, color: context.appPrimary),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+  /// The configured MOD key(s) in words, or scrcpy's default.
+  static String _modDescription() {
+    const names = {
+      'lctrl': 'Left Ctrl',
+      'rctrl': 'Right Ctrl',
+      'lalt': 'Left Alt',
+      'ralt': 'Right Alt',
+      'lsuper': 'Left Super',
+      'rsuper': 'Right Super',
+    };
+    final mods = SettingsService.currentSettings?.shortcutMod ?? const [];
+    if (mods.isEmpty) return 'MOD = Left Alt or Left Super (Win / Cmd)';
+    return 'MOD = ${mods.map((m) => names[m] ?? m).join(' or ')}';
   }
 
   Widget _buildCategory(
@@ -270,7 +237,6 @@ class ShortcutsPage extends StatelessWidget {
     return SurroundingPanel(
       icon: icon,
       title: title,
-      showButton: false,
       lockedExpanded: true,
       contentPadding: const EdgeInsets.all(0),
       child: Column(
@@ -503,7 +469,6 @@ class ShortcutsPage extends StatelessWidget {
     return SurroundingPanel(
       icon: Icons.info_outline,
       title: 'Notes',
-      showButton: false,
       lockedExpanded: true,
       contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       child: Column(

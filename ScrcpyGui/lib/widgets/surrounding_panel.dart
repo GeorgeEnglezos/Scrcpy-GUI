@@ -2,31 +2,26 @@
 library;
 
 import 'package:flutter/material.dart';
-import '../theme/app_colors.dart';
-import 'app_snackbar.dart';
-import '../theme/app_theme_colors.dart';
+import 'package:provider/provider.dart';
+import '../models/scrcpy_command.dart';
+import '../services/command_notifier.dart';
 import '../services/settings_service.dart';
-
-class PanelTheme {
-  final Color primary;
-
-  const PanelTheme({required this.primary});
-}
+import '../theme/app_colors.dart';
+import '../theme/app_theme_colors.dart';
+import 'app_snackbar.dart';
 
 class SurroundingPanel extends StatefulWidget {
   final IconData icon;
   final String title;
   final Widget child;
-  final bool showButton;
-  final IconData? buttonIcon;
-  final VoidCallback? onButtonPressed;
-  final VoidCallback? onClearPressed;
+
+  /// The current command with this panel's options reset. Turns on the clear
+  /// button (with Undo).
+  final ScrcpyCommand? clearedCommand;
 
   /// Async callback for the "save as default" button. Should return true if
-  /// persistence succeeded, false otherwise. The button awaits this and
-  /// shows a success or failure snackbar based on the result.
+  /// persistence succeeded, false otherwise.
   final Future<bool> Function()? onSaveDefaultPressed;
-  final double topContentPadding;
   final EdgeInsets? contentPadding;
   final String panelType;
   final String? panelId;
@@ -37,12 +32,8 @@ class SurroundingPanel extends StatefulWidget {
     required this.icon,
     required this.title,
     required this.child,
-    this.showButton = true,
-    this.buttonIcon = Icons.cleaning_services,
-    this.onButtonPressed,
-    this.onClearPressed,
+    this.clearedCommand,
     this.onSaveDefaultPressed,
-    this.topContentPadding = 0.0,
     this.contentPadding,
     this.panelType = 'Default',
     this.panelId,
@@ -53,52 +44,89 @@ class SurroundingPanel extends StatefulWidget {
   State<SurroundingPanel> createState() => _SurroundingPanelState();
 }
 
+/// Per-panel color for the border, header and icon, so panels on Home are
+/// told apart at a glance. Panels not listed use the preset's primary.
+const Map<String, Color> _panelColors = {
+  'Recording': AppColors.recordingPrimary,
+  'Virtual Display': AppColors.virtualDisplayPrimary,
+  'General': AppColors.generalPrimary,
+  'Audio': AppColors.audioPrimary,
+  'Package Selector': AppColors.packagePrimary,
+  'Display/Window': AppColors.displayWindowPrimary,
+  'Network/Connection': AppColors.networkConnectionPrimary,
+};
+
+/// Number of options [cleared] resets, counted as top-level fields that differ.
+int changedOptionCount(ScrcpyCommand current, ScrcpyCommand cleared) {
+  final a = current.toJson();
+  final b = cleared.toJson();
+  return a.keys.where((k) => a[k] != b[k]).length;
+}
+
 class _SurroundingPanelState extends State<SurroundingPanel> {
   bool isExpanded = true;
 
   bool get _isLockedExpanded {
     if (widget.lockedExpanded) return true;
-
-    if (widget.panelId != null) {
-      final settings = SettingsService.currentSettings;
-      if (settings != null) {
-        for (final panel in settings.panelOrder) {
-          if (panel.id == widget.panelId) return panel.lockedExpanded;
-        }
-      }
+    final id = widget.panelId;
+    if (id == null) return false;
+    for (final panel
+        in SettingsService.currentSettings?.panelOrder ?? const []) {
+      if (panel.id == id) return panel.lockedExpanded;
     }
-
     return false;
   }
 
-  static final Map<String, PanelTheme> themeMap = {
-    'Recording': PanelTheme(primary: AppColors.recordingPrimary),
-    'Virtual Display': PanelTheme(primary: AppColors.virtualDisplayPrimary),
-    'General': PanelTheme(primary: AppColors.generalPrimary),
-    'Audio': PanelTheme(primary: AppColors.audioPrimary),
-    'Package Selector': PanelTheme(primary: AppColors.packagePrimary),
-    'Display/Window': PanelTheme(primary: AppColors.displayWindowPrimary),
-    'Network/Connection': PanelTheme(
-      primary: AppColors.networkConnectionPrimary,
-    ),
-  };
+  void _clear(CommandNotifier notifier, int count) {
+    final before = notifier.current;
+    final cleared = widget.clearedCommand!;
+    notifier.update(cleared);
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Cleared $count option${count == 1 ? '' : 's'} in ${widget.title}',
+        ),
+        duration: const Duration(seconds: 5),
+        action: SnackBarAction(
+          label: 'Undo',
+          // Only while nothing else changed, so edits made since survive.
+          onPressed: () {
+            if (identical(notifier.current, cleared)) notifier.update(before);
+          },
+        ),
+      ),
+    );
+  }
 
-  PanelTheme _currentTheme(BuildContext context) {
-    return themeMap[widget.panelType] ??
-        PanelTheme(primary: context.appPrimary);
+  Future<void> _saveDefault() async {
+    final ok = await widget.onSaveDefaultPressed!();
+    if (!mounted) return;
+    showAppSnackBar(
+      context,
+      ok ? 'Saved as default' : 'Failed to save default',
+      type: ok ? AppSnackBarType.neutral : AppSnackBarType.error,
+      duration: const Duration(seconds: 2),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentTheme = _currentTheme(context);
+    final accent = _panelColors[widget.panelType] ?? context.appPrimary;
+    final border = accent.withValues(alpha: 0.3);
+    final cleared = widget.clearedCommand;
+    final notifier = cleared == null ? null : context.watch<CommandNotifier>();
+    final count = notifier == null
+        ? 0
+        : changedOptionCount(notifier.current, cleared!);
+    final radius = BorderRadius.circular(12);
+    final topRadius = const BorderRadius.vertical(top: Radius.circular(12));
+
     return Container(
       decoration: BoxDecoration(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: currentTheme.primary.withValues(alpha: 0.3),
-          width: 1,
-        ),
+        borderRadius: radius,
+        border: Border.all(color: border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -107,27 +135,14 @@ class _SurroundingPanelState extends State<SurroundingPanel> {
             onTap: _isLockedExpanded
                 ? null
                 : () => setState(() => isExpanded = !isExpanded),
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(12),
-              topRight: Radius.circular(12),
-            ),
+            borderRadius: isExpanded ? topRadius : radius,
             child: Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: currentTheme.primary.withValues(alpha: 0.1),
-                borderRadius: isExpanded
-                    ? const BorderRadius.only(
-                        topLeft: Radius.circular(12),
-                        topRight: Radius.circular(12),
-                      )
-                    : BorderRadius.circular(12),
+                color: accent.withValues(alpha: 0.1),
+                borderRadius: isExpanded ? topRadius : radius,
                 border: isExpanded
-                    ? Border(
-                        bottom: BorderSide(
-                          color: currentTheme.primary.withValues(alpha: 0.3),
-                          width: 1,
-                        ),
-                      )
+                    ? Border(bottom: BorderSide(color: border))
                     : null,
               ),
               child: Row(
@@ -135,15 +150,16 @@ class _SurroundingPanelState extends State<SurroundingPanel> {
                   Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: currentTheme.primary.withValues(alpha: 0.2),
+                      color: accent.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Icon(widget.icon, color: currentTheme.primary),
+                    child: Icon(widget.icon, color: accent),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       widget.title,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -152,59 +168,26 @@ class _SurroundingPanelState extends State<SurroundingPanel> {
                     ),
                   ),
                   if (widget.onSaveDefaultPressed != null)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: IconButton(
-                        onPressed: () async {
-                          final ok = await widget.onSaveDefaultPressed!();
-                          if (!context.mounted) return;
-                          showAppSnackBar(
-                            context,
-                            ok ? 'Saved as default' : 'Failed to save default',
-                            type: ok
-                                ? AppSnackBarType.neutral
-                                : AppSnackBarType.error,
-                            duration: const Duration(seconds: 2),
-                          );
-                        },
-                        icon: Icon(
-                          Icons.save_outlined,
-                          color: currentTheme.primary,
-                          size: 20,
-                        ),
-                        style: IconButton.styleFrom(
-                          backgroundColor: currentTheme.primary.withValues(
-                            alpha: 0.2,
-                          ),
-                          padding: const EdgeInsets.all(8),
-                          minimumSize: const Size(32, 32),
-                        ),
-                        tooltip: 'Save as default',
-                      ),
-                    ),
-                  if (widget.showButton)
                     IconButton(
-                      onPressed:
-                          widget.onClearPressed ??
-                          widget.onButtonPressed ??
-                          () {},
-                      icon: Icon(
-                        widget.buttonIcon!,
-                        color: currentTheme.primary,
-                        size: 20,
-                      ),
-                      style: IconButton.styleFrom(
-                        backgroundColor: currentTheme.primary.withValues(
-                          alpha: 0.2,
-                        ),
-                        padding: const EdgeInsets.all(8),
-                        minimumSize: const Size(32, 32),
-                      ),
+                      onPressed: _saveDefault,
+                      icon: Icon(Icons.save_outlined, color: accent, size: 20),
+                      tooltip: 'Save the whole command as your default',
+                    ),
+                  if (notifier != null)
+                    IconButton(
+                      onPressed: count == 0
+                          ? null
+                          : () => _clear(notifier, count),
+                      icon: Icon(Icons.cleaning_services, size: 20),
+                      color: accent,
+                      tooltip: count == 0
+                          ? 'Nothing to clear in ${widget.title}'
+                          : 'Clear the $count option${count == 1 ? '' : 's'} in ${widget.title}',
                     ),
                   if (!_isLockedExpanded)
                     Icon(
                       isExpanded ? Icons.expand_less : Icons.expand_more,
-                      color: currentTheme.primary,
+                      color: accent,
                     ),
                 ],
               ),
@@ -221,12 +204,7 @@ class _SurroundingPanelState extends State<SurroundingPanel> {
                 child: Padding(
                   padding:
                       widget.contentPadding ??
-                      EdgeInsets.only(
-                        top: widget.topContentPadding,
-                        left: 24,
-                        right: 24,
-                        bottom: 24,
-                      ),
+                      const EdgeInsets.only(left: 24, right: 24, bottom: 24),
                   child: widget.child,
                 ),
               ),

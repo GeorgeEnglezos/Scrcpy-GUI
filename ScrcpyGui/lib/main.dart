@@ -227,13 +227,13 @@ class _ScrcpyGuiAppState extends State<ScrcpyGuiApp> {
 
   @override
   Widget build(BuildContext context) {
+    final preset = context.watch<ColorThemeNotifier>().current;
     return MaterialApp(
       title: 'Scrcpy GUI',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(context.watch<ColorThemeNotifier>().current.primary),
-      darkTheme:
-          AppTheme.dark(context.watch<ColorThemeNotifier>().current.primary),
-      themeMode: context.watch<ColorThemeNotifier>().current.brightness == 'dark'
+      theme: AppTheme.light(preset.primary, fieldBorder: preset.fieldBorder),
+      darkTheme: AppTheme.dark(preset.primary, fieldBorder: preset.fieldBorder),
+      themeMode: preset.brightness == 'dark'
           ? ThemeMode.dark
           : ThemeMode.light,
       // child is non-null because home is always provided below; MaterialApp

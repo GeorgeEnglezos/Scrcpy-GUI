@@ -10,7 +10,9 @@ import '../services/log_service.dart';
 import '../services/settings_service.dart';
 import '../services/shell_runner.dart';
 import '../services/color_theme_notifier.dart';
+import '../theme/app_theme.dart';
 import '../theme/app_theme_colors.dart';
+import '../widgets/page_header.dart';
 import '../widgets/surrounding_panel.dart';
 import '../widgets/directory_row.dart';
 import '../widgets/setup_wizard_dialog.dart';
@@ -249,10 +251,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(context).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.orange,
-              foregroundColor: Colors.white,
-            ),
+            style: AppTheme.destructiveFilled,
             child: const Text('Reset Panel Layout'),
           ),
         ],
@@ -285,10 +284,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(context).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-            ),
+            style: AppTheme.destructiveFilled,
             child: const Text('Reset Everything'),
           ),
         ],
@@ -312,89 +308,85 @@ class _SettingsPageState extends State<SettingsPage> {
 
     return Scaffold(
       backgroundColor: context.appBackground,
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Align(
-              alignment: Alignment.center,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+      body: Column(
+        children: [
+          PageHeader(
+            icon: Icons.settings,
+            title: 'Settings',
+            actions: [
+              ElevatedButton.icon(
+                onPressed: _runSetupAgain,
+                icon: const Icon(Icons.auto_fix_high, size: 18),
+                label: const Text('Run Setup Again'),
+              ),
+              OutlinedButton(
+                onPressed: _showResetPanelLayoutConfirmation,
+                style: AppTheme.destructiveOutlined,
+                child: const Text('Reset Layout'),
+              ),
+              OutlinedButton(
+                onPressed: _showResetAllSettingsConfirmation,
+                style: AppTheme.destructiveOutlined,
+                child: const Text('Reset Everything'),
+              ),
+            ],
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ElevatedButton.icon(
-                    onPressed: _runSetupAgain,
-                    icon: const Icon(Icons.auto_fix_high, size: 18),
-                    label: const Text('Run Setup Again'),
-                  ),
-                  const SizedBox(width: 12),
-                  ElevatedButton.icon(
-                    onPressed: _showResetPanelLayoutConfirmation,
-                    icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('Reset Panel Layout Only'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.orange,
-                      foregroundColor: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  ElevatedButton.icon(
-                    onPressed: _showResetAllSettingsConfirmation,
-                    icon: const Icon(Icons.restore, size: 18),
-                    label: const Text('Reset Everything to Defaults'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red,
-                      foregroundColor: Colors.white,
-                    ),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      bool isWideScreen = constraints.maxWidth > 1400;
+
+                      if (isWideScreen) {
+                        // Three fixed columns rather than a staggered grid: App
+                        // Drawer must sit under Functionality at the same width, and
+                        // a staggered grid places it by height instead.
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: Column(
+                                children: [
+                                  _buildFunctionalitySection(),
+                                  const SizedBox(height: 24),
+                                  _buildAppDrawerSection(),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 24),
+                            Expanded(
+                              flex: 3,
+                              child: _buildUserInterfaceSection(),
+                            ),
+                            const SizedBox(width: 24),
+                            Expanded(flex: 4, child: _buildDirectorySection()),
+                          ],
+                        );
+                      } else {
+                        return Column(
+                          children: [
+                            _buildFunctionalitySection(),
+                            const SizedBox(height: 24),
+                            _buildUserInterfaceSection(),
+                            const SizedBox(height: 24),
+                            _buildDirectorySection(),
+                            const SizedBox(height: 24),
+                            _buildAppDrawerSection(),
+                          ],
+                        );
+                      }
+                    },
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 24),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                bool isWideScreen = constraints.maxWidth > 1400;
-
-                if (isWideScreen) {
-                  // Three fixed columns rather than a staggered grid: App
-                  // Drawer must sit under Functionality at the same width, and
-                  // a staggered grid places it by height instead.
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: Column(
-                          children: [
-                            _buildFunctionalitySection(),
-                            const SizedBox(height: 24),
-                            _buildAppDrawerSection(),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 24),
-                      Expanded(flex: 3, child: _buildUserInterfaceSection()),
-                      const SizedBox(width: 24),
-                      Expanded(flex: 4, child: _buildDirectorySection()),
-                    ],
-                  );
-                } else {
-                  return Column(
-                    children: [
-                      _buildFunctionalitySection(),
-                      const SizedBox(height: 24),
-                      _buildUserInterfaceSection(),
-                      const SizedBox(height: 24),
-                      _buildDirectorySection(),
-                      const SizedBox(height: 24),
-                      _buildAppDrawerSection(),
-                    ],
-                  );
-                }
-              },
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -422,7 +414,6 @@ class _SettingsPageState extends State<SettingsPage> {
     return SurroundingPanel(
       icon: Icons.settings_suggest,
       title: 'Functionality',
-      showButton: false,
       lockedExpanded: true,
       contentPadding: const EdgeInsets.all(12),
       child: Column(
@@ -493,36 +484,6 @@ class _SettingsPageState extends State<SettingsPage> {
             },
           ),
           const SizedBox(height: 16),
-          Builder(
-            builder: (context) {
-              final themeNotifier = context.watch<ColorThemeNotifier>();
-              return CustomDropdown(
-                label: 'Color Theme',
-                value: themeNotifier.current.name,
-                items: themeNotifier.presets.map((p) => p.name).toList(),
-                onChanged: (value) {
-                  if (value != null) {
-                    context.read<ColorThemeNotifier>().setPreset(value);
-                    setState(() {
-                      _settings = _settings.copyWith(colorPreset: value);
-                    });
-                    _saveSettings();
-                  }
-                },
-              );
-            },
-          ),
-          const SizedBox(height: 16),
-          UiScaleDropdown(
-            scale: _settings.uiScale,
-            onChanged: (scale) {
-              setState(() {
-                _settings = _settings.copyWith(uiScale: scale);
-              });
-              _saveSettings();
-            },
-          ),
-          const SizedBox(height: 16),
           CustomCheckbox(
             label: 'Enable logging',
             value: _settings.loggingEnabled,
@@ -571,10 +532,43 @@ class _SettingsPageState extends State<SettingsPage> {
     return SurroundingPanel(
       icon: Icons.dashboard,
       title: 'User Interface',
-      showButton: false,
       lockedExpanded: true,
       contentPadding: const EdgeInsets.all(12),
-      child: _buildPanelOrderTable(),
+      child: Column(
+        children: [
+          Builder(
+            builder: (context) {
+              final themeNotifier = context.watch<ColorThemeNotifier>();
+              return CustomDropdown(
+                label: 'Color Theme',
+                value: themeNotifier.current.name,
+                items: themeNotifier.presets.map((p) => p.name).toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    context.read<ColorThemeNotifier>().setPreset(value);
+                    setState(() {
+                      _settings = _settings.copyWith(colorPreset: value);
+                    });
+                    _saveSettings();
+                  }
+                },
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          UiScaleDropdown(
+            scale: _settings.uiScale,
+            onChanged: (scale) {
+              setState(() {
+                _settings = _settings.copyWith(uiScale: scale);
+              });
+              _saveSettings();
+            },
+          ),
+          const SizedBox(height: 16),
+          _buildPanelOrderTable(),
+        ],
+      ),
     );
   }
 
@@ -582,7 +576,6 @@ class _SettingsPageState extends State<SettingsPage> {
     return SurroundingPanel(
       icon: Icons.grid_view,
       title: 'App Drawer',
-      showButton: false,
       lockedExpanded: true,
       contentPadding: const EdgeInsets.all(12),
       child: Column(
@@ -630,7 +623,7 @@ class _SettingsPageState extends State<SettingsPage> {
             alignment: Alignment.centerLeft,
             child: Row(
               children: [
-                ElevatedButton.icon(
+                OutlinedButton.icon(
                   onPressed: () async {
                     final confirmed = await showDialog<bool>(
                       context: context,
@@ -651,10 +644,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                           ElevatedButton(
                             onPressed: () => Navigator.of(ctx).pop(true),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.orange.shade700,
-                              foregroundColor: Colors.white,
-                            ),
+                            style: AppTheme.destructiveFilled,
                             child: const Text('Clear Cache'),
                           ),
                         ],
@@ -673,10 +663,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   },
                   icon: const Icon(Icons.delete_sweep, size: 18),
                   label: const Text('Clear Internal Cache'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.orange.shade700,
-                    foregroundColor: Colors.white,
-                  ),
+                  style: AppTheme.destructiveOutlined,
                 ),
                 const SizedBox(width: 12),
                 Flexible(
@@ -875,7 +862,6 @@ class _SettingsPageState extends State<SettingsPage> {
     return SurroundingPanel(
       icon: Icons.folder,
       title: 'Directory Settings',
-      showButton: false,
       lockedExpanded: true,
       contentPadding: const EdgeInsets.all(12),
       child: Column(
@@ -937,8 +923,9 @@ class _SettingsPageState extends State<SettingsPage> {
             // The cache folder itself, not the location holding it, because
             // that is the folder Open should reveal and the one icons land in.
             path: AppIconCache.cachePathIn(_settings.appIconsDirectory),
-            onOpen: () =>
-                _openFolder(AppIconCache.cachePathIn(_settings.appIconsDirectory)),
+            onOpen: () => _openFolder(
+              AppIconCache.cachePathIn(_settings.appIconsDirectory),
+            ),
             onBrowse: _pickAppIconsDirectory,
           ),
           const SizedBox(height: 16),

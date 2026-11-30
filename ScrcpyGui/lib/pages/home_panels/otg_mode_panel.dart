@@ -24,10 +24,9 @@ class _OtgModePanelState extends State<OtgModePanel> {
     return SurroundingPanel(
       icon: Icons.usb,
       title: 'OTG Mode',
-      showButton: true,
       panelType: 'OTG Mode',
       onSaveDefaultPressed: () => notifier.saveDefault(),
-      onClearPressed: () => notifier.update(cmd.copyWith(otg: false)),
+      clearedCommand: cmd.copyWith(otg: false),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -39,7 +38,8 @@ class _OtgModePanelState extends State<OtgModePanel> {
                   label: 'Enable OTG Mode',
                   value: cmd.otg,
                   onChanged: (val) => notifier.update(cmd.copyWith(otg: val)),
-                  tooltip: 'Run in OTG mode: simulate physical keyboard and mouse, as if the computer keyboard and mouse were plugged directly to the device via an OTG cable. In this mode, adb (USB debugging) is not necessary, and mirroring is disabled. Keyboard (--keyboard=aoa) and mouse (--mouse=aoa) are implicitly enabled.',
+                  tooltip:
+                      'Run in OTG mode: simulate physical keyboard and mouse, as if the computer keyboard and mouse were plugged directly to the device via an OTG cable. In this mode, adb (USB debugging) is not necessary, and mirroring is disabled. Keyboard (--keyboard=aoa) and mouse (--mouse=aoa) are implicitly enabled.',
                 ),
               ),
             ],

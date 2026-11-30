@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../widgets/app_snackbar.dart';
 import '../widgets/command_panel.dart';
+import '../widgets/page_header.dart';
 import '../widgets/surrounding_panel.dart';
 import '../services/log_service.dart';
 import '../utils/command_executor.dart';
@@ -114,7 +115,7 @@ class _ResourcesPageState extends State<ResourcesPage> {
         'title': 'Support',
         'description':
             'Here is my Paypal if you want to support me. Thank you very much!',
-        'url': 'http://paypal.me/GeorgeEnglezos',
+        'url': 'https://paypal.me/GeorgeEnglezos',
       },
     ];
 
@@ -131,10 +132,10 @@ class _ResourcesPageState extends State<ResourcesPage> {
         'answer':
             'You can install Scrcpy using Winget, Scoop or Chocolatey on Windows, Brew on macOS, or your '
             'distro package manager on Linux (apt for Debian/Ubuntu, pacman for Arch, dnf for Fedora, '
-            'zypper for openSUSE, or snap on any distro). See the Install / Uninstall section above.',
+            'zypper for openSUSE, or snap on any distro). See the Install / Uninstall section below.',
       },
       {
-        'question': 'Why can’t I see my device?',
+        'question': "Why can't I see my device?",
         'answer':
             'Make sure USB debugging is enabled on your Android device and that your computer can detect it with "adb devices".',
       },
@@ -253,108 +254,33 @@ class _ResourcesPageState extends State<ResourcesPage> {
     }
 
     Widget buildCategory(String title, List<Map<String, String>> links) {
-      final cardColor = context.appCommandSurface;
-      final titleColor = context.appTextPrimary;
-      final descriptionColor = context.appTextSecondary;
       return SurroundingPanel(
         icon: Icons.link,
         title: title,
-        showButton: false,
         contentPadding: const EdgeInsets.all(12),
-        child: Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: links.map((link) {
-            return ConstrainedBox(
-              constraints: const BoxConstraints(
-                minHeight: 150,
-                maxHeight: 150,
-                maxWidth: 400,
-              ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () async {
-                  final url = Uri.parse(link['url']!);
-                  if (await canLaunchUrl(url)) {
-                    await launchUrl(url, mode: LaunchMode.externalApplication);
-                  } else {
-                    LogService.warning(
-                      'ResourcesPage/openLink',
-                      'Cannot open ${link['url']}',
-                    );
-                    if (context.mounted) {
-                      showAppSnackBar(
-                        context,
-                        'Cannot open ${link['url']}',
-                        type: AppSnackBarType.error,
-                      );
-                    }
-                  }
-                },
-                child: Container(
-                  alignment: Alignment.topLeft,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: cardColor,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: context.appDivider),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = 16.0;
+            final columns = (constraints.maxWidth / 320).floor().clamp(1, 4);
+            final width =
+                (constraints.maxWidth - gap * (columns - 1)) / columns;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final link in links)
+                  SizedBox(
+                    width: width,
+                    height: 132,
+                    child: _LinkCard(
+                      title: link['title']!,
+                      description: link['description']!,
+                      onTap: () => _openLink(context, link['url']!),
+                    ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        link['title']!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: titleColor,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        link['description']!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 14, color: descriptionColor),
-                      ),
-                      const SizedBox(height: 12),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: ElevatedButton(
-                          onPressed: () async {
-                            // same as card tap
-                            final url = Uri.parse(link['url']!);
-                            if (await canLaunchUrl(url)) {
-                              await launchUrl(
-                                url,
-                                mode: LaunchMode.externalApplication,
-                              );
-                            } else {
-                              LogService.warning(
-                                'ResourcesPage/openLink',
-                                'Cannot open ${link['url']}',
-                              );
-                              if (context.mounted) {
-                                showAppSnackBar(
-                                  context,
-                                  'Cannot open ${link['url']}',
-                                  type: AppSnackBarType.error,
-                                );
-                              }
-                            }
-                          },
-                          child: const Text('Open'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              ],
             );
-          }).toList(),
+          },
         ),
       );
     }
@@ -365,7 +291,6 @@ class _ResourcesPageState extends State<ResourcesPage> {
       return SurroundingPanel(
         icon: Icons.question_answer,
         title: 'FAQs',
-        showButton: false,
         contentPadding: const EdgeInsets.all(12),
         child: Column(
           children: faqs.map((faq) {
@@ -407,64 +332,10 @@ class _ResourcesPageState extends State<ResourcesPage> {
             children: [
               if (_nightlyResult != null && !_hideNightlyBanner)
                 _buildNightlyBanner(_nightlyResult!),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 32,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: context.appPrimary.withValues(alpha: 0.1),
-                  border: Border(
-                    bottom: BorderSide(
-                      color: context.appPrimary.withValues(alpha: 0.3),
-                      width: 1,
-                    ),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: context.appPrimary.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(
-                        Icons.info_outline,
-                        color: context.appPrimary,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      'Developed by George Englezos',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: context.appTextPrimary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: context.appPrimary.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        'v$_version',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: context.appPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              PageHeader(
+                icon: Icons.info_outline,
+                title: 'Resources',
+                subtitle: 'Scrcpy GUI v$_version, by George Englezos',
               ),
             ],
           ),
@@ -509,7 +380,6 @@ class _ResourcesPageState extends State<ResourcesPage> {
                             child: SurroundingPanel(
                               icon: Icons.download,
                               title: 'Install / Uninstall Scrcpy',
-                              showButton: false,
                               contentPadding: const EdgeInsets.all(12),
                               child: Column(
                                 children: scrcpyCommands.map((entry) {
@@ -540,7 +410,6 @@ class _ResourcesPageState extends State<ResourcesPage> {
                             child: SurroundingPanel(
                               icon: Icons.download,
                               title: 'Install / Uninstall ADB',
-                              showButton: false,
                               contentPadding: const EdgeInsets.all(12),
                               child: Column(
                                 children: adbCommands.map((entry) {
@@ -571,7 +440,6 @@ class _ResourcesPageState extends State<ResourcesPage> {
                             child: SurroundingPanel(
                               icon: Icons.build_circle,
                               title: 'Helpful Commands',
-                              showButton: false,
                               contentPadding: const EdgeInsets.all(12),
                               child: Column(
                                 children: helpfulCommands.map((cmd) {
@@ -602,6 +470,22 @@ class _ResourcesPageState extends State<ResourcesPage> {
         ],
       ),
     );
+  }
+
+  Future<void> _openLink(BuildContext context, String link) async {
+    final url = Uri.parse(link);
+    if (await canLaunchUrl(url)) {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
+      return;
+    }
+    LogService.warning('ResourcesPage/openLink', 'Cannot open $link');
+    if (context.mounted) {
+      showAppSnackBar(
+        context,
+        'Cannot open $link',
+        type: AppSnackBarType.error,
+      );
+    }
   }
 
   Widget _buildNightlyBanner(UpdateService result) {
@@ -669,10 +553,6 @@ class _ResourcesPageState extends State<ResourcesPage> {
           ElevatedButton(
             onPressed: () =>
                 UpdateService.launchReleasePage(nightly.downloadUrl),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.orange,
-              foregroundColor: Colors.white,
-            ),
             child: const Text('Download Nightly'),
           ),
           const SizedBox(width: 12),
@@ -682,6 +562,67 @@ class _ResourcesPageState extends State<ResourcesPage> {
             tooltip: 'Dismiss',
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A link card: the whole card opens the link, "Open" sits on the bottom line
+/// of every card so they line up.
+class _LinkCard extends StatelessWidget {
+  final String title;
+  final String description;
+  final VoidCallback onTap;
+
+  const _LinkCard({
+    required this.title,
+    required this.description,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: context.appCommandSurface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: context.appDivider),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: context.appTextPrimary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: Text(
+                description,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14, color: context.appTextSecondary),
+              ),
+            ),
+            Text(
+              'Open',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: context.appPrimary,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

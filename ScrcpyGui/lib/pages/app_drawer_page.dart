@@ -22,6 +22,7 @@ import '../services/macos_shortcut_service.dart';
 import '../services/windows_shortcut_service.dart';
 import '../theme/app_theme_colors.dart';
 import '../widgets/icon_fetch_method_picker.dart';
+import '../widgets/script_tile.dart';
 import 'app_drawer/app_drawer_dialogs.dart';
 import 'app_drawer/app_drawer_tiles.dart';
 import 'app_drawer/ctx_menu.dart';
@@ -306,15 +307,6 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
       }
     }
     return result;
-  }
-
-  Future<void> _launchScript(File script) async {
-    if (!mounted) return;
-    await CommandExecutor.executeScriptFile(
-      context,
-      script.path,
-      source: 'AppDrawer/LaunchScript',
-    );
   }
 
   String? _extractScriptPackage(File script) =>
@@ -677,130 +669,25 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
   ) {
     final allFiles = groups.expand((g) => g.files).toList();
     _scheduleScriptIconRefresh(allFiles, controller);
-    final showHeaders =
-        groups.length > 1 || (groups.isNotEmpty && !groups.first.isRoot);
-
     final visibleGroups = groups.where((g) => g.files.isNotEmpty).toList();
 
+    // Same folder sections and tiles as the Scripts tab.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < visibleGroups.length; i++) ...[
-          if (i > 0) const SizedBox(height: 12),
-          _buildScriptSubGroupColumn(
-            controller,
-            visibleGroups[i],
-            crossAxisCount,
-            spacing,
-            tileWidth,
-            showHeaders,
+          if (i > 0) const SizedBox(height: 16),
+          ScriptGroupSection(
+            group: visibleGroups[i],
+            iconFor: (script) {
+              final packageName = _extractScriptPackage(script);
+              return _iconFromController(controller, packageName) ??
+                  _scriptCachedIcons[packageName];
+            },
+            onChanged: _loadScriptGroups,
           ),
         ],
       ],
-    );
-  }
-
-  Widget _buildScriptSubGroupColumn(
-    AppIconController controller,
-    ScriptGroup group,
-    int cols,
-    double spacing,
-    double tileWidth,
-    bool showHeaders,
-  ) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: context.appTextSecondary.withValues(alpha: 0.18),
-          width: 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (showHeaders)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10, left: 10, right: 10),
-              child: Row(
-                children: [
-                  Icon(
-                    group.isRoot
-                        ? Icons.folder_special_outlined
-                        : Icons.folder_outlined,
-                    size: 15,
-                    color: context.appTextPrimary,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      group.name,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: context.appTextPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.2,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${group.files.length}',
-                    style: TextStyle(
-                      color: context.appTextSecondary.withValues(alpha: 0.75),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: _buildScriptGrid(
-              controller,
-              group.files,
-              cols.clamp(1, 12),
-              spacing,
-              tileWidth,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildScriptGrid(
-    AppIconController controller,
-    List<File> scripts,
-    int crossAxisCount,
-    double spacing,
-    double tileWidth,
-  ) {
-    final tileHeight = tileWidth / 1.0;
-    return Wrap(
-      spacing: spacing,
-      runSpacing: spacing,
-      children: scripts.map((script) {
-        final name = p.basenameWithoutExtension(script.path);
-        final packageName = _extractScriptPackage(script);
-        final iconFile =
-            _iconFromController(controller, packageName) ??
-            _scriptCachedIcons[packageName];
-        return SizedBox(
-          width: tileWidth,
-          height: tileHeight,
-          child: ScriptTile(
-            name: name,
-            tileWidth: tileWidth,
-            iconFile: iconFile,
-            onTap: () => _launchScript(script),
-          ),
-        );
-      }).toList(),
     );
   }
 

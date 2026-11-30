@@ -73,7 +73,8 @@ class _PackageSelectorPanelState extends State<PackageSelectorPanel> {
     final cachedLabels = await AppIconCache.loadCachedLabels();
     final mergedLabels = {
       for (var entry in info.packageLabels.entries)
-        entry.key: (entry.value == entry.key &&
+        entry.key:
+            (entry.value == entry.key &&
                 cachedLabels[entry.key]?.isNotEmpty == true)
             ? cachedLabels[entry.key]!
             : entry.value,
@@ -156,15 +157,14 @@ class _PackageSelectorPanelState extends State<PackageSelectorPanel> {
       title: 'Applications',
       icon: Icons.apps,
       panelType: 'Package Selector',
-      showButton: true,
       onSaveDefaultPressed: () => notifier.saveDefault(),
-      onClearPressed: () =>
-          notifier.update(cmd.copyWith(selectedPackage: '')),
+      clearedCommand: cmd.copyWith(selectedPackage: ''),
       child: Column(
         children: [
           const SizedBox(height: 20),
           CustomSearchBar(
-            hintText: 'Search App...',
+            label: 'App to Start',
+            restrictToSuggestions: true,
             value: displayLabel,
             suggestions: suggestions,
             suggestionMatcher: (label, query) {
@@ -175,16 +175,16 @@ class _PackageSelectorPanelState extends State<PackageSelectorPanel> {
             },
             suggestionLeadingBuilder: (appName) {
               final packageName = reverseLabels[appName];
-              final iconFile =
-                  packageName != null ? _packageIconByName[packageName] : null;
+              final iconFile = packageName != null
+                  ? _packageIconByName[packageName]
+                  : null;
               return _buildPackageIcon(iconFile);
             },
             onChanged: (value) {
               final packageName = reverseLabels[value] ?? value;
               notifier.update(cmd.copyWith(selectedPackage: packageName));
             },
-            onClear: () =>
-                notifier.update(cmd.copyWith(selectedPackage: '')),
+            onClear: () => notifier.update(cmd.copyWith(selectedPackage: '')),
             onReload: _loadPackages,
           ),
         ],

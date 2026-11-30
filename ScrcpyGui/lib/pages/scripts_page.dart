@@ -7,10 +7,9 @@ import 'package:desktop_drop/desktop_drop.dart';
 import '../services/log_service.dart';
 import '../services/script_repository.dart';
 import '../services/settings_service.dart';
-import '../services/shell_runner.dart';
-import '../utils/command_executor.dart';
 import '../theme/app_theme_colors.dart';
-import '../widgets/package_icon.dart';
+import '../widgets/script_tile.dart';
+import '../widgets/page_header.dart';
 
 class ScriptsPage extends StatefulWidget {
   const ScriptsPage({super.key});
@@ -151,25 +150,6 @@ class _ScriptsPageState extends State<ScriptsPage> {
     }
   }
 
-  Future<void> _openFileLocation(String filePath) async {
-    try {
-      await ShellRunner.openFolder(path.dirname(filePath));
-    } catch (e) {
-      LogService.error(
-        'ScriptsPage/openFileLocation',
-        'Failed to open location',
-        err: e,
-      );
-      if (mounted) {
-        showAppSnackBar(
-          context,
-          'Failed to open file location: $e',
-          type: AppSnackBarType.error,
-        );
-      }
-    }
-  }
-
   String? _extractScriptPackage(File file) =>
       ScriptRepository.packageForScript(file, _scriptPackageByPath);
 
@@ -223,114 +203,95 @@ class _ScriptsPageState extends State<ScriptsPage> {
           final filePaths = details.files.map((file) => file.path).toList();
           _handleDroppedFiles(filePaths);
         },
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            children: [
-              // Header with refresh button
-              Row(
-                children: [
-                  Icon(Icons.terminal, color: context.appPrimary, size: 32),
-                  const SizedBox(width: 12),
-                  Text(
-                    Platform.isWindows ? 'Batch Scripts' : 'Shell Scripts',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: context.appTextPrimary,
-                    ),
-                  ),
-                  const Spacer(),
-                  ElevatedButton.icon(
-                    onPressed: _loadBatFiles,
-                    icon: Icon(Icons.refresh, color: context.appOnPrimary),
-                    label: Text(
-                      'Refresh',
-                      style: TextStyle(color: context.appOnPrimary),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              // Drag and drop zone
-              _buildDropZone(),
-              const SizedBox(height: 24),
-              // Groups
-              if (_batFileGroups.isEmpty)
-                _buildEmptyState()
-              else
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    // Determine number of columns based on available width
-                    int crossAxisCount;
-                    if (constraints.maxWidth >= 1400) {
-                      crossAxisCount = 3; // 3 columns for very wide screens
-                    } else if (constraints.maxWidth >= 900) {
-                      crossAxisCount = 2; // 2 columns for medium-wide screens
-                    } else {
-                      crossAxisCount = 1; // 1 column for narrow screens
-                    }
-
-                    // Create rows of panels
-                    final rows = <Widget>[];
-                    for (
-                      int i = 0;
-                      i < _batFileGroups.length;
-                      i += crossAxisCount
-                    ) {
-                      final rowItems = <Widget>[];
-                      for (
-                        int j = 0;
-                        j < crossAxisCount && (i + j) < _batFileGroups.length;
-                        j++
-                      ) {
-                        rowItems.add(
-                          Expanded(
-                            child: _buildGroupPanel(_batFileGroups[i + j]),
-                          ),
-                        );
-                      }
-
-                      // Fill remaining space if last row is incomplete
-                      while (rowItems.length < crossAxisCount) {
-                        rowItems.add(const Expanded(child: SizedBox.shrink()));
-                      }
-
-                      rows.add(
-                        Padding(
-                          padding: EdgeInsets.only(
-                            bottom: i + crossAxisCount < _batFileGroups.length
-                                ? 24
-                                : 0,
-                          ),
-                          child: IntrinsicHeight(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (
-                                  int idx = 0;
-                                  idx < rowItems.length;
-                                  idx++
-                                ) ...[
-                                  rowItems[idx],
-                                  if (idx < rowItems.length - 1)
-                                    const SizedBox(width: 24),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    }
-
-                    return Column(children: rows);
-                  },
+        child: Column(
+          children: [
+            PageHeader(
+              icon: Icons.terminal,
+              title: Platform.isWindows ? 'Batch Scripts' : 'Shell Scripts',
+              subtitle:
+                  '$_scriptCount script${_scriptCount == 1 ? '' : 's'}, drop ${_scriptExtensions.join(' or ')} files here to add',
+              actions: [
+                IconButton(
+                  onPressed: _loadBatFiles,
+                  icon: const Icon(Icons.refresh),
+                  tooltip: 'Refresh',
                 ),
-            ],
-          ),
+                ElevatedButton.icon(
+                  onPressed: _createScript,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('New Script'),
+                ),
+              ],
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  children: [
+                    if (_isDragging || _batFileGroups.isEmpty) ...[
+                      _buildDropZone(),
+                      const SizedBox(height: 24),
+                    ],
+                    // Groups
+                    if (_batFileGroups.isEmpty)
+                      _buildEmptyState()
+                    else
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final group in _batFileGroups)
+                            _buildGroupSection(group),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
+  }
+
+  int get _scriptCount =>
+      _batFileGroups.fold(0, (sum, g) => sum + g.files.length);
+
+  /// Creates an empty script with a free name and opens it in the editor.
+  Future<void> _createScript() async {
+    if (_currentDirectory.isEmpty) {
+      showAppSnackBar(
+        context,
+        'Set a scripts folder in Settings first.',
+        type: AppSnackBarType.warning,
+      );
+      return;
+    }
+    final ext = _scriptExtensions.first;
+    var name = 'New script';
+    var n = 1;
+    try {
+      while (await File(path.join(_currentDirectory, '$name$ext')).exists()) {
+        name = 'New script (${n++})';
+      }
+      final file = File(path.join(_currentDirectory, '$name$ext'));
+      await file.writeAsString(
+        Platform.isWindows
+            ? '@echo off\nscrcpy\npause\n'
+            : '#!/bin/bash\nscrcpy\n',
+      );
+      if (!Platform.isWindows) await Process.run('chmod', ['+x', file.path]);
+      await _loadBatFiles();
+      if (mounted && await editScript(context, file)) await _loadBatFiles();
+    } catch (e) {
+      LogService.error('ScriptsPage/createScript', 'Failed to create', err: e);
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          'Failed to create script: $e',
+          type: AppSnackBarType.error,
+        );
+      }
+    }
   }
 
   Widget _buildDropZone() {
@@ -446,278 +407,13 @@ class _ScriptsPageState extends State<ScriptsPage> {
     );
   }
 
-  Widget _buildGroupPanel(ScriptGroup group) {
-    return _buildFileList(group);
-  }
-
-  Widget _buildFileList(ScriptGroup group) {
-    final textColor = context.appTextSecondary;
-    return Container(
-      decoration: BoxDecoration(
-        color: context.appInputFill,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: textColor.withValues(alpha: 0.2)),
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: context.appSurface,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(8),
-                topRight: Radius.circular(8),
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  group.isRoot ? Icons.folder_special : Icons.folder,
-                  color: context.appPrimary,
-                  size: 18,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    group.name,
-                    style: TextStyle(
-                      color: context.appPrimary,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          ...List.generate(group.files.length, (index) {
-            return _buildFileRow(group.files[index]);
-          }),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _openEditDialog(File file) async {
-    String content;
-    try {
-      content = await file.readAsString();
-    } catch (e) {
-      LogService.error('ScriptsPage/editScript', 'Failed to read file', err: e);
-      if (mounted) {
-        showAppSnackBar(
-          context,
-          'Failed to read file: $e',
-          type: AppSnackBarType.error,
-        );
-      }
-      return;
-    }
-
-    final fileName = path.basename(file.path);
-    final nameController = TextEditingController(
-      text: path.basenameWithoutExtension(file.path),
-    );
-    final contentController = TextEditingController(text: content);
-    final ext = path.extension(file.path);
-
-    if (!mounted) return;
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: context.appSurface,
-        title: Text(
-          'Edit Script: $fileName',
-          style: TextStyle(color: context.appTextPrimary, fontSize: 16),
-        ),
-        content: SizedBox(
-          width: 640,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'File Name',
-                style: TextStyle(color: context.appTextSecondary, fontSize: 12),
-              ),
-              const SizedBox(height: 6),
-              TextField(
-                controller: nameController,
-                style: TextStyle(color: context.appTextPrimary),
-                decoration: InputDecoration(
-                  suffixText: ext,
-                  suffixStyle: TextStyle(color: context.appTextSecondary),
-                  filled: true,
-                  fillColor: context.appInputFill,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Content',
-                style: TextStyle(color: context.appTextSecondary, fontSize: 12),
-              ),
-              const SizedBox(height: 6),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 400),
-                child: TextField(
-                  controller: contentController,
-                  style: TextStyle(
-                    color: context.appTextPrimary,
-                    fontFamily: 'monospace',
-                    fontSize: 13,
-                  ),
-                  maxLines: null,
-                  expands: true,
-                  // An expanding field is centred by its InputDecorator, which
-                  // leaves a short script floating in the middle of the box.
-                  textAlignVertical: TextAlignVertical.top,
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: context.appInputFill,
-                    contentPadding: const EdgeInsets.all(12),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(
-              'Cancel',
-              style: TextStyle(color: ctx.appTextSecondary),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final newName = nameController.text.trim();
-              final newContent = contentController.text;
-
-              if (newName.isEmpty) return;
-
-              try {
-                // Rename if needed
-                final newFileName = '$newName$ext';
-                File targetFile = file;
-                if (newFileName != fileName) {
-                  final newPath = path.join(
-                    path.dirname(file.path),
-                    newFileName,
-                  );
-                  targetFile = await file.rename(newPath);
-                  _scriptPackageByPath.remove(file.path);
-                }
-
-                // Write content
-                await targetFile.writeAsString(newContent);
-
-                if (ctx.mounted) Navigator.of(ctx).pop();
-                await _loadBatFiles();
-
-                if (mounted) {
-                  showAppSnackBar(
-                    context,
-                    'Script saved successfully',
-                    type: AppSnackBarType.success,
-                  );
-                }
-              } catch (e) {
-                LogService.error(
-                  'ScriptsPage/editScript',
-                  'Failed to save script',
-                  err: e,
-                );
-                if (ctx.mounted) {
-                  showAppSnackBar(
-                    ctx,
-                    'Failed to save: $e',
-                    type: AppSnackBarType.error,
-                  );
-                }
-              }
-            },
-            child: Text('Save', style: TextStyle(color: context.appOnPrimary)),
-          ),
-        ],
-      ),
-    );
-
-    nameController.dispose();
-    contentController.dispose();
-  }
-
-  Widget _buildFileRow(File file) {
-    final fileName = path.basename(file.path);
-    final packageName = _extractScriptPackage(file);
-    final iconFile = packageName != null
-        ? _scriptIconByPackage[packageName]
-        : null;
-    final textColor = context.appTextSecondary;
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: textColor.withValues(alpha: 0.1)),
-        ),
-      ),
-      child: Row(
-        children: [
-          PackageIcon(iconFile: iconFile, fallbackIcon: Icons.insert_drive_file),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              fileName,
-              style: TextStyle(color: textColor, fontSize: 14),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Tooltip(
-            message: 'Run script',
-            child: ElevatedButton(
-              onPressed: () => CommandExecutor.executeScriptFile(
-                context,
-                file.path,
-                source: 'Scripts/RunScript',
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: context.appPrimary,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                minimumSize: const Size(32, 32),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              ),
-              child: Icon(
-                Icons.play_arrow,
-                size: 16,
-                color: context.appOnPrimary,
-              ),
-            ),
-          ),
-          IconButton(
-            onPressed: () => _openEditDialog(file),
-            icon: const Icon(Icons.edit, size: 18),
-            color: textColor,
-            tooltip: 'View / Edit script',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-          ),
-          IconButton(
-            onPressed: () => _openFileLocation(file.path),
-            icon: const Icon(Icons.folder_open, size: 18),
-            color: textColor,
-            tooltip: 'Open location',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-          ),
-        ],
+  Widget _buildGroupSection(ScriptGroup group) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: ScriptGroupSection(
+        group: group,
+        iconFor: (file) => _scriptIconByPackage[_extractScriptPackage(file)],
+        onChanged: _loadBatFiles,
       ),
     );
   }

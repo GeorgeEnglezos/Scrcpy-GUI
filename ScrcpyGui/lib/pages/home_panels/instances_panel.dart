@@ -151,19 +151,12 @@ class _InstancesPanelState extends State<InstancesPanel> {
     }
   }
 
-  void _clearAllFields() {
-    _selectedPids.clear();
-    _refreshInstances();
-  }
-
   @override
   Widget build(BuildContext context) {
     return SurroundingPanel(
       icon: Icons.phone_android,
       title: 'Running Instances',
       panelType: 'Running Instances',
-      showButton: true,
-      onClearPressed: _clearAllFields,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

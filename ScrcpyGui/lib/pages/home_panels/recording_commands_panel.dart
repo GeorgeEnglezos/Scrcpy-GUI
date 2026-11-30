@@ -20,7 +20,14 @@ class RecordingCommandsPanel extends StatefulWidget {
 
 class _RecordingCommandsPanelState extends State<RecordingCommandsPanel> {
   final List<String> outputFormats = [
-    'mp4', 'mkv', 'm4a', 'mka', 'opus', 'aac', 'flac', 'wav',
+    'mp4',
+    'mkv',
+    'm4a',
+    'mka',
+    'opus',
+    'aac',
+    'flac',
+    'wav',
   ];
   final List<String> orientations = ['0', '90', '180', '270'];
 
@@ -34,10 +41,12 @@ class _RecordingCommandsPanelState extends State<RecordingCommandsPanel> {
         '${now.second.toString().padLeft(2, '0')}';
     final recordingsDir =
         SettingsService.currentSettings?.recordingsDirectory ?? '';
-    notifier.update(notifier.current.copyWith(
-      outputFile: '$recordingsDir/Scrcpy_$formattedDateTime',
-      outputFormat: 'mp4',
-    ));
+    notifier.update(
+      notifier.current.copyWith(
+        outputFile: '$recordingsDir/Scrcpy_$formattedDateTime',
+        outputFormat: 'mp4',
+      ),
+    );
   }
 
   @override
@@ -50,13 +59,12 @@ class _RecordingCommandsPanelState extends State<RecordingCommandsPanel> {
       icon: Icons.videocam,
       title: 'Recording',
       panelType: 'Recording',
-      showButton: true,
       onSaveDefaultPressed: () => notifier.saveDefault(),
-      onClearPressed: () => notifier.update(cmd.copyWith(
+      clearedCommand: cmd.copyWith(
         outputFile: '',
         outputFormat: '',
         recordOrientation: '',
-      )),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -73,14 +81,17 @@ class _RecordingCommandsPanelState extends State<RecordingCommandsPanel> {
                     if (val) {
                       _initializeRecordingOptions(notifier);
                     } else {
-                      notifier.update(cmd.copyWith(
-                        outputFile: '',
-                        outputFormat: '',
-                        recordOrientation: '',
-                      ));
+                      notifier.update(
+                        cmd.copyWith(
+                          outputFile: '',
+                          outputFormat: '',
+                          recordOrientation: '',
+                        ),
+                      );
                     }
                   },
-                  tooltip: 'Record screen to file. The format is determined by the --record-format option if set, or by the file extension.',
+                  tooltip:
+                      'Record screen to file. The format is determined by the --record-format option if set, or by the file extension.',
                 ),
               ),
               const SizedBox(width: 16),
@@ -92,7 +103,8 @@ class _RecordingCommandsPanelState extends State<RecordingCommandsPanel> {
                   value: cmd.outputFile,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(outputFile: val)),
-                  tooltip: 'Set the file path for recording. The format is determined by the file extension or the output format option.',
+                  tooltip:
+                      'Set the file path for recording. The format is determined by the file extension or the output format option.',
                 ),
               ),
             ],
@@ -105,14 +117,16 @@ class _RecordingCommandsPanelState extends State<RecordingCommandsPanel> {
               Expanded(
                 child: CustomSearchBar(
                   disabledReason: cmd.recordingOptionsBlocked,
-                  hintText: 'Select format',
+                  label: 'Format',
+                  restrictToSuggestions: true,
                   suggestions: outputFormats,
                   value: cmd.outputFormat.isEmpty ? null : cmd.outputFormat,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(outputFormat: val)),
                   onClear: () =>
                       notifier.update(cmd.copyWith(outputFormat: '')),
-                  tooltip: 'Force recording format (mp4, mkv, m4a, mka, opus, aac, flac or wav).',
+                  tooltip:
+                      'Force recording format (mp4, mkv, m4a, mka, opus, aac, flac or wav).',
                 ),
               ),
             ],
@@ -125,7 +139,8 @@ class _RecordingCommandsPanelState extends State<RecordingCommandsPanel> {
               Expanded(
                 child: CustomSearchBar(
                   disabledReason: cmd.recordingOptionsBlocked,
-                  hintText: 'Record Orientation',
+                  label: 'Record Orientation',
+                  restrictToSuggestions: true,
                   suggestions: orientations,
                   value: cmd.recordOrientation.isEmpty
                       ? null
@@ -134,7 +149,8 @@ class _RecordingCommandsPanelState extends State<RecordingCommandsPanel> {
                       notifier.update(cmd.copyWith(recordOrientation: val)),
                   onClear: () =>
                       notifier.update(cmd.copyWith(recordOrientation: '')),
-                  tooltip: 'Set the record orientation. The number represents the clockwise rotation in degrees (0, 90, 180, 270). Default is 0.',
+                  tooltip:
+                      'Set the record orientation. The number represents the clockwise rotation in degrees (0, 90, 180, 270). Default is 0.',
                 ),
               ),
               const Spacer(flex: 2),

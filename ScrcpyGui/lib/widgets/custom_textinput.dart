@@ -82,7 +82,6 @@ class _CustomTextFieldState extends State<CustomTextField> {
 
   @override
   Widget build(BuildContext context) {
-    final textColor = context.appTextSecondary;
     final textField = DisabledFade(
       enabled: widget.enabled,
       child: SizedBox(
@@ -91,30 +90,11 @@ class _CustomTextFieldState extends State<CustomTextField> {
           controller: _controller,
           onChanged: widget.onChanged,
           style: TextStyle(
-            color: textColor,
+            color: context.appTextPrimary,
             fontSize: kFontSize,
             fontWeight: FontWeight.w500,
           ),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: context.appInputFill,
-            labelText: widget.label,
-            floatingLabelBehavior: FloatingLabelBehavior.auto,
-            labelStyle: TextStyle(
-              color: textColor,
-              fontSize: kLabelFontSize,
-              fontWeight: FontWeight.w500,
-            ),
-            floatingLabelStyle: TextStyle(
-              color: context.appPrimary,
-              fontSize: kLabelFontSize - 1,
-              fontWeight: FontWeight.w500,
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: kRowHorizontalPadding,
-              vertical: kRowVerticalPadding / 2,
-            ),
-          ),
+          decoration: context.fieldDecoration(widget.label),
         ),
       ),
     );

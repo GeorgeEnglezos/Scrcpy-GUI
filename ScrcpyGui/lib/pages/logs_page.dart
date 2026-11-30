@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../services/log_service.dart';
 import '../theme/app_theme_colors.dart';
+import '../widgets/page_header.dart';
 
 class LogsPage extends StatefulWidget {
   const LogsPage({super.key});
@@ -98,21 +99,14 @@ class _LogsPageState extends State<LogsPage> {
     context.watch<LogService>();
     final liveEntries = LogService.entries;
 
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Scaffold(
+      backgroundColor: context.appBackground,
+      body: Column(
         children: [
-          // Header
-          Row(
-            children: [
-              const Icon(Icons.receipt_long, size: 20),
-              const SizedBox(width: 8),
-              const Text(
-                'Logs',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              const Spacer(),
+          PageHeader(
+            icon: Icons.receipt_long,
+            title: 'Logs',
+            actions: [
               if (_selectedLogFile == null)
                 IconButton(
                   onPressed: LogService.clear,
@@ -141,78 +135,85 @@ class _LogsPageState extends State<LogsPage> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          const Divider(),
-          const SizedBox(height: 8),
-
-          // Body: file list + content
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // ── Left: file list ─────────────────────────────────────────
-                SizedBox(
-                  width: 200,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Live session entry
-                      _FileListTile(
-                        label: 'Current session',
-                        icon: Icons.circle,
-                        iconColor: Colors.greenAccent,
-                        selected: _selectedLogFile == null,
-                        onTap: _selectLive,
-                      ),
-                      const SizedBox(height: 4),
-                      const Divider(),
-                      const SizedBox(height: 4),
-                      if (_logFiles.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            'No saved logs',
-                            style: TextStyle(
-                              color: context.appTextSecondary,
-                              fontSize: 12,
-                            ),
-                          ),
-                        )
-                      else
-                        Expanded(
-                          child: ListView.builder(
-                            itemCount: _logFiles.length,
-                            itemBuilder: (context, i) {
-                              final file = _logFiles[i];
-                              return _FileListTile(
-                                label: _friendlyName(file.path),
-                                icon: Icons.description_outlined,
-                                selected: _selectedLogFile == file.path,
-                                onTap: () => _selectFile(file),
-                              );
-                            },
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Body: file list + content
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // ── Left: file list ─────────────────────────────────────────
+                        SizedBox(
+                          width: 200,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Live session entry
+                              _FileListTile(
+                                label: 'Current session',
+                                icon: Icons.circle,
+                                iconColor: Colors.greenAccent,
+                                selected: _selectedLogFile == null,
+                                onTap: _selectLive,
+                              ),
+                              const SizedBox(height: 4),
+                              const Divider(),
+                              const SizedBox(height: 4),
+                              if (_logFiles.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: Text(
+                                    'No saved logs',
+                                    style: TextStyle(
+                                      color: context.appTextSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                )
+                              else
+                                Expanded(
+                                  child: ListView.builder(
+                                    itemCount: _logFiles.length,
+                                    itemBuilder: (context, i) {
+                                      final file = _logFiles[i];
+                                      return _FileListTile(
+                                        label: _friendlyName(file.path),
+                                        icon: Icons.description_outlined,
+                                        selected: _selectedLogFile == file.path,
+                                        onTap: () => _selectFile(file),
+                                      );
+                                    },
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                    ],
+
+                        const SizedBox(width: 16),
+                        const VerticalDivider(),
+                        const SizedBox(width: 16),
+
+                        // ── Right: content ───────────────────────────────────────────
+                        Expanded(
+                          child: _selectedLogFile == null
+                              ? _LiveView(
+                                  entries: liveEntries,
+                                  levelColor: (level) =>
+                                      _levelColor(level, context),
+                                )
+                              : _loadingFile
+                              ? const Center(child: CircularProgressIndicator())
+                              : _FileView(content: _selectedLogContent ?? ''),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-
-                const SizedBox(width: 16),
-                const VerticalDivider(),
-                const SizedBox(width: 16),
-
-                // ── Right: content ───────────────────────────────────────────
-                Expanded(
-                  child: _selectedLogFile == null
-                      ? _LiveView(
-                          entries: liveEntries,
-                          levelColor: (level) => _levelColor(level, context),
-                        )
-                      : _loadingFile
-                      ? const Center(child: CircularProgressIndicator())
-                      : _FileView(content: _selectedLogContent ?? ''),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],

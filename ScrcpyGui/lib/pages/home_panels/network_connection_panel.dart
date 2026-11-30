@@ -13,8 +13,7 @@ class NetworkConnectionPanel extends StatefulWidget {
   const NetworkConnectionPanel({super.key});
 
   @override
-  State<NetworkConnectionPanel> createState() =>
-      _NetworkConnectionPanelState();
+  State<NetworkConnectionPanel> createState() => _NetworkConnectionPanelState();
 }
 
 class _NetworkConnectionPanelState extends State<NetworkConnectionPanel> {
@@ -26,15 +25,14 @@ class _NetworkConnectionPanelState extends State<NetworkConnectionPanel> {
     return SurroundingPanel(
       icon: Icons.wifi,
       title: 'Network/Connection',
-      showButton: true,
       panelType: 'Network/Connection',
       onSaveDefaultPressed: () => notifier.saveDefault(),
-      onClearPressed: () => notifier.update(cmd.copyWith(
+      clearedCommand: cmd.copyWith(
         tcpipPort: '',
         selectTcpip: false,
         tunnelHost: '',
         tunnelPort: '',
-      )),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -47,7 +45,8 @@ class _NetworkConnectionPanelState extends State<NetworkConnectionPanel> {
                   value: cmd.tcpipPort,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(tcpipPort: val)),
-                  tooltip: 'Set the TCP port (range) used by the client to listen. Default is 27183:27199.',
+                  tooltip:
+                      'Set the TCP port (range) used by the client to listen. Default is 27183:27199.',
                 ),
               ),
               const SizedBox(width: 16),
@@ -57,7 +56,8 @@ class _NetworkConnectionPanelState extends State<NetworkConnectionPanel> {
                   value: cmd.selectTcpip,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(selectTcpip: val)),
-                  tooltip: 'Use TCP/IP device (if there is exactly one, like adb -e).',
+                  tooltip:
+                      'Use TCP/IP device (if there is exactly one, like adb -e).',
                 ),
               ),
               const SizedBox(width: 16),
@@ -73,7 +73,8 @@ class _NetworkConnectionPanelState extends State<NetworkConnectionPanel> {
                   value: cmd.tunnelHost,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(tunnelHost: val)),
-                  tooltip: 'Set the IP address of the adb tunnel to reach the scrcpy server. This option automatically enables --force-adb-forward. Default is localhost.',
+                  tooltip:
+                      'Set the IP address of the adb tunnel to reach the scrcpy server. This option automatically enables --force-adb-forward. Default is localhost.',
                 ),
               ),
               const SizedBox(width: 16),
@@ -83,7 +84,8 @@ class _NetworkConnectionPanelState extends State<NetworkConnectionPanel> {
                   value: cmd.tunnelPort,
                   onChanged: (val) =>
                       notifier.update(cmd.copyWith(tunnelPort: val)),
-                  tooltip: 'Set the TCP port of the adb tunnel to reach the scrcpy server. This option automatically enables --force-adb-forward. Default is 0 (not forced).',
+                  tooltip:
+                      'Set the TCP port of the adb tunnel to reach the scrcpy server. This option automatically enables --force-adb-forward. Default is 0 (not forced).',
                 ),
               ),
             ],
