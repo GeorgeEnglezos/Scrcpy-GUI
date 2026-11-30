@@ -154,6 +154,29 @@ void main() {
     expect(find.text('Favorites'), findsNothing);
   });
 
+  testWidgets('a pinned app shows only under Pinned, not its group', (
+    tester,
+  ) async {
+    await pumpPage(tester, 3);
+    controller.createGroup('Games');
+    controller.moveToGroup('pkg1', 0);
+    controller.moveToGroup('pkg2', 0);
+
+    controller.toggleFavorite('pkg1');
+    controller.toggleFavorite('pkg0');
+    await tester.pump();
+
+    expect(find.text('App pkg1'), findsOneWidget);
+    expect(find.text('App pkg0'), findsOneWidget);
+    expect(find.text('Games'), findsOneWidget); // still holds pkg2
+    expect(find.text('Other'), findsNothing); // its only app is pinned
+
+    controller.toggleFavorite('pkg1');
+    await tester.pump();
+    expect(find.text('App pkg1'), findsOneWidget);
+    expect(controller.groupIndexOf('pkg1'), 0);
+  });
+
   testWidgets('hidden apps leave the grid for a collapsed Hidden section', (
     tester,
   ) async {
@@ -244,7 +267,11 @@ void main() {
     controller.toggleHidden('pkg2');
     await tester.pump();
     expect(find.text('Pinned'), findsOneWidget);
-    expect(find.text('Games'), findsOneWidget);
     expect(controller.groupIndexOf('pkg2'), 0);
+
+    // Pinned apps show only under Pinned; unpinning returns it to Games.
+    controller.toggleFavorite('pkg2');
+    await tester.pump();
+    expect(find.text('Games'), findsOneWidget);
   });
 }

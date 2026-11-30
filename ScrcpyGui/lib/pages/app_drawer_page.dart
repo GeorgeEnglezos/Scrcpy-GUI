@@ -525,6 +525,8 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
         final favPackages = controller.appDrawerSettings.favorites
             .where((pkg) => visibleSet.contains(pkg))
             .toList();
+        // Pinned apps show only under Pinned, not in their group or Other.
+        final unpinnedSet = visibleSet.difference(favPackages.toSet());
 
         final groups = controller.appDrawerSettings.groups;
         final groupedPackages = <String>{};
@@ -533,7 +535,10 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
         }
 
         final ungrouped = visible
-            .where((pkg) => !groupedPackages.contains(pkg))
+            .where(
+              (pkg) =>
+                  unpinnedSet.contains(pkg) && !groupedPackages.contains(pkg),
+            )
             .toList();
 
         Widget grid(List<String> packages) =>
@@ -583,7 +588,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
                     sectionGap,
                   ],
                   for (final group in groups)
-                    ..._groupSection(controller, group, visibleSet, grid),
+                    ..._groupSection(controller, group, unpinnedSet, grid),
                   if (ungrouped.isNotEmpty)
                     _buildPanelSection(
                       icon: Icons.apps,

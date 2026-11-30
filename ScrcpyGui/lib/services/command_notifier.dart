@@ -117,11 +117,15 @@ class CommandNotifier extends ChangeNotifier {
   /// Full command string including base, serial, window title, and shortcut mod.
   /// An empty recording name is dated now, so callers that run or save the
   /// command read this at that moment instead of reusing an older string.
-  String get fullCommand {
+  String get fullCommand => commandFor(_current);
+
+  /// [fullCommand] for [c] instead of the current options, so a caller can
+  /// run a variant without changing the shared state.
+  String commandFor(ScrcpyCommand c) {
     final exe = AdbService.quoteExecutable(AdbService.scrcpyExecutable);
     final base = '$exe --pause-on-exit=if-error';
     final serial = _deviceManager?.selectedDevice;
-    final cli = _current.toCliString(
+    final cli = c.toCliString(
       recordingsDirectory: recordingsDirectory,
       now: _clock(),
     );
@@ -132,11 +136,11 @@ class CommandNotifier extends ChangeNotifier {
         : '';
 
     String finalWindowTitle = '';
-    if (_current.recordEnabled) finalWindowTitle = 'record-';
-    if (_current.windowTitle.isEmpty && _current.selectedPackage.isNotEmpty) {
-      finalWindowTitle += _current.selectedPackage;
-    } else if (_current.windowTitle.isNotEmpty) {
-      finalWindowTitle += _current.windowTitle;
+    if (c.recordEnabled) finalWindowTitle = 'record-';
+    if (c.windowTitle.isEmpty && c.selectedPackage.isNotEmpty) {
+      finalWindowTitle += c.selectedPackage;
+    } else if (c.windowTitle.isNotEmpty) {
+      finalWindowTitle += c.windowTitle;
     } else {
       finalWindowTitle += 'ScrcpyGui';
     }

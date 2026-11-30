@@ -84,6 +84,11 @@ List<PanelSettings> buildDefaultPanels() => [
     lockedExpanded: true,
   ),
   const PanelSettings(id: 'package', displayName: 'Applications'),
+  const PanelSettings(
+    id: 'pinned',
+    displayName: 'Pinned Apps',
+    visible: false,
+  ),
   const PanelSettings(id: 'audio', displayName: 'Audio'),
   const PanelSettings(id: 'common', displayName: 'General'),
   const PanelSettings(

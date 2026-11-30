@@ -27,6 +27,23 @@ void main() {
     );
   });
 
+  // Pinned Apps launches an app with Home's options without touching the
+  // Applications panel's selection.
+  test('commandFor builds an override without changing current', () {
+    final notifier = CommandNotifier();
+    addTearDown(notifier.dispose);
+    notifier.update(const ScrcpyCommand(selectedPackage: 'com.selected'));
+
+    final cmd = notifier.commandFor(
+      notifier.current.copyWith(selectedPackage: 'com.pinned'),
+    );
+
+    expect(cmd, contains('--start-app=com.pinned'));
+    expect(cmd, isNot(contains('com.selected')));
+    expect(notifier.current.selectedPackage, 'com.selected');
+    expect(notifier.fullCommand, contains('--start-app=com.selected'));
+  });
+
   // An empty File Name is resolved when Run is pressed, so two runs never
   // write the same file.
   test('an empty file name gives a new path on every run', () {

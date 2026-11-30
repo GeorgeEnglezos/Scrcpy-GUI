@@ -11,6 +11,7 @@ import '../models/settings_model.dart';
 import 'home_panels/audio_commands_panel.dart';
 import 'home_panels/command_actions_panel.dart';
 import 'home_panels/package_selector_panel.dart';
+import 'home_panels/pinned_apps_panel.dart';
 import 'home_panels/common_commands_panel.dart';
 import 'home_panels/recording_commands_panel.dart';
 import 'home_panels/virtual_display_commands_panel.dart';
@@ -44,6 +45,7 @@ class _HomePageState extends State<HomePage> {
     allPanels = {
       'actions': const CommandActionsPanel(),
       'package': const PackageSelectorPanel(),
+      'pinned': const PinnedAppsPanel(),
       'common': const CommonCommandsPanel(),
       'audio': const AudioCommandsPanel(),
       'camera': const CameraCommandsPanel(),

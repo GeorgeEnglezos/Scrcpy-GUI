@@ -17,7 +17,9 @@ class AppTile extends StatefulWidget {
   final double tileWidth;
   final bool isFavorite;
   final VoidCallback onTap;
-  final void Function(Offset position) onSecondaryTap;
+
+  /// Opens the tile's menu. Null means the tile has no menu.
+  final void Function(Offset position)? onSecondaryTap;
 
   const AppTile({
     super.key,
@@ -28,7 +30,7 @@ class AppTile extends StatefulWidget {
     required this.tileWidth,
     required this.isFavorite,
     required this.onTap,
-    required this.onSecondaryTap,
+    this.onSecondaryTap,
   });
 
   @override
@@ -42,7 +44,9 @@ class _AppTileState extends State<AppTile> {
   void _openMenuAtCenter() {
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
-    widget.onSecondaryTap(box.localToGlobal(box.size.center(Offset.zero)));
+    widget.onSecondaryTap?.call(
+      box.localToGlobal(box.size.center(Offset.zero)),
+    );
   }
 
   @override
@@ -80,7 +84,7 @@ class _AppTileState extends State<AppTile> {
             child: GestureDetector(
               onTap: widget.onTap,
               onSecondaryTapUp: (details) =>
-                  widget.onSecondaryTap(details.globalPosition),
+                  widget.onSecondaryTap?.call(details.globalPosition),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
                 decoration: BoxDecoration(
@@ -108,13 +112,14 @@ class _AppTileState extends State<AppTile> {
                           color: Colors.pinkAccent,
                         ),
                       ),
-                    if (highlighted)
+                    if (highlighted && widget.onSecondaryTap != null)
                       Positioned(
                         top: -4,
                         right: -4,
                         child: GestureDetector(
-                          onTapUp: (details) =>
-                              widget.onSecondaryTap(details.globalPosition),
+                          onTapUp: (details) => widget.onSecondaryTap?.call(
+                            details.globalPosition,
+                          ),
                           child: Container(
                             padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
