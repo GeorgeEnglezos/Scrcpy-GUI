@@ -102,18 +102,24 @@ class SettingsService {
     return migrated;
   }
 
-  /// Returns a copy of [settings] with deprecated panels removed and any
-  /// newly-introduced default panels appended. Pure: never mutates input.
+  /// Returns a copy of [settings] with deprecated and repeated panels removed
+  /// and any newly-introduced default panels appended. Pure: never mutates
+  /// input.
   @visibleForTesting
   AppSettings migratePanels(AppSettings settings) {
     const deprecatedPanelIds = {'shortcuts'};
     final defaults = buildDefaultPanels();
 
+    // A repeated id (hand-edited file) keeps its first entry.
+    final currentIds = <String>{};
     final retained = settings.panelOrder
-        .where((panel) => !deprecatedPanelIds.contains(panel.id))
+        .where(
+          (panel) =>
+              !deprecatedPanelIds.contains(panel.id) &&
+              currentIds.add(panel.id),
+        )
         .toList();
 
-    final currentIds = retained.map((p) => p.id).toSet();
     final missing =
         defaults.where((panel) => !currentIds.contains(panel.id)).toList();
 

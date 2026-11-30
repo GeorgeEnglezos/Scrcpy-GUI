@@ -16,6 +16,7 @@ import '../theme/app_theme_colors.dart';
 import '../widgets/page_header.dart';
 import '../widgets/surrounding_panel.dart';
 import '../widgets/directory_row.dart';
+import '../widgets/panel_order_table.dart';
 import '../widgets/setup_wizard_dialog.dart';
 import '../widgets/custom_checkbox.dart';
 import '../widgets/custom_dropdown.dart';
@@ -27,15 +28,6 @@ import '../services/app_directories.dart';
 import '../services/app_icon_cache.dart';
 import '../services/device_manager_service.dart';
 import '../widgets/confirm_destructive.dart';
-
-/// Home panel titles by panel id. The `displayName` stored in settings is
-/// left as it is in the file and not shown, so old files need no change.
-final _panelTitles = {
-  for (final panel in buildDefaultPanels()) panel.id: panel.displayName,
-};
-
-/// The Command panel holds Run, so it cannot be hidden.
-const _alwaysShownPanelId = 'actions';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -229,40 +221,6 @@ class _SettingsPageState extends State<SettingsPage> {
     await showSetupWizard(context);
     if (!mounted) return;
     await _loadSettings();
-  }
-
-  void _movePanelUp(int index) {
-    if (index > 0) {
-      final reordered = [..._settings.panelOrder];
-      final item = reordered.removeAt(index);
-      reordered.insert(index - 1, item);
-      setState(() {
-        _settings = _settings.copyWith(panelOrder: reordered);
-      });
-      _saveSettings();
-    }
-  }
-
-  void _movePanelDown(int index) {
-    if (index < _settings.panelOrder.length - 1) {
-      final reordered = [..._settings.panelOrder];
-      final item = reordered.removeAt(index);
-      reordered.insert(index + 1, item);
-      setState(() {
-        _settings = _settings.copyWith(panelOrder: reordered);
-      });
-      _saveSettings();
-    }
-  }
-
-  /// Replace one panel in the current order via [PanelSettings.copyWith].
-  void _updatePanelAt(int index, PanelSettings Function(PanelSettings) update) {
-    final updatedList = [..._settings.panelOrder];
-    updatedList[index] = update(updatedList[index]);
-    setState(() {
-      _settings = _settings.copyWith(panelOrder: updatedList);
-    });
-    _saveSettings();
   }
 
   Future<void> _showResetPanelLayoutConfirmation() async {
@@ -578,7 +536,15 @@ class _SettingsPageState extends State<SettingsPage> {
             },
           ),
           const SizedBox(height: 16),
-          _buildPanelOrderTable(),
+          PanelOrderTable(
+            panels: _settings.panelOrder,
+            onChanged: (panels) {
+              setState(() {
+                _settings = _settings.copyWith(panelOrder: panels);
+              });
+              _saveSettings();
+            },
+          ),
         ],
       ),
     );
@@ -672,191 +638,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
               ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPanelOrderTable() {
-    final textColor = context.appTextSecondary;
-    return Container(
-      decoration: BoxDecoration(
-        color: context.appInputFill,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: textColor.withValues(alpha: 0.2)),
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: context.appSurface,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(8),
-                topRight: Radius.circular(8),
-              ),
-            ),
-            child: Row(
-              children: [
-                const SizedBox(width: 80),
-                Expanded(
-                  flex: 3,
-                  child: Text(
-                    'Panel',
-                    style: TextStyle(
-                      color: context.appPrimary,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Center(
-                    child: Text(
-                      'Show',
-                      style: TextStyle(
-                        color: context.appPrimary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Center(
-                    child: Text(
-                      'Full Width',
-                      style: TextStyle(
-                        color: context.appPrimary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Center(
-                    child: Text(
-                      'Lock Expanded',
-                      style: TextStyle(
-                        color: context.appPrimary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          ...List.generate(_settings.panelOrder.length, (index) {
-            return _buildPanelRow(index);
-          }),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPanelRow(int index) {
-    final panel = _settings.panelOrder[index];
-    final textColor = context.appTextSecondary;
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: textColor.withValues(alpha: 0.1)),
-        ),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 80,
-            child: Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_upward, size: 18),
-                  color: index > 0
-                      ? context.appPrimary
-                      : textColor.withValues(alpha: 0.3),
-                  onPressed: index > 0 ? () => _movePanelUp(index) : null,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.arrow_downward, size: 18),
-                  color: index < _settings.panelOrder.length - 1
-                      ? context.appPrimary
-                      : textColor.withValues(alpha: 0.3),
-                  onPressed: index < _settings.panelOrder.length - 1
-                      ? () => _movePanelDown(index)
-                      : null,
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            flex: 3,
-            child: Text(
-              _panelTitles[panel.id] ?? panel.displayName,
-              style: TextStyle(color: textColor, fontSize: 14),
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: Center(
-              child: panel.id == _alwaysShownPanelId
-                  ? Tooltip(
-                      message: 'The Command panel is always shown',
-                      child: Checkbox(
-                        value: true,
-                        onChanged: null,
-                        activeColor: context.appPrimary,
-                        checkColor: context.appOnPrimary,
-                      ),
-                    )
-                  : Checkbox(
-                      value: panel.visible,
-                      onChanged: (value) {
-                        _updatePanelAt(
-                          index,
-                          (p) => p.copyWith(visible: value ?? false),
-                        );
-                      },
-                      activeColor: context.appPrimary,
-                      checkColor: context.appOnPrimary,
-                    ),
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: Center(
-              child: Checkbox(
-                value: panel.isFullWidth,
-                onChanged: (value) {
-                  _updatePanelAt(
-                    index,
-                    (p) => p.copyWith(isFullWidth: value ?? false),
-                  );
-                },
-                activeColor: context.appPrimary,
-                checkColor: context.appOnPrimary,
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: Center(
-              child: Checkbox(
-                value: panel.lockedExpanded,
-                onChanged: (value) {
-                  _updatePanelAt(
-                    index,
-                    (p) => p.copyWith(lockedExpanded: value ?? false),
-                  );
-                },
-                activeColor: context.appPrimary,
-                checkColor: context.appOnPrimary,
-              ),
             ),
           ),
         ],
