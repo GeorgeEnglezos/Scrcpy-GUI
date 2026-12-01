@@ -7,7 +7,9 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import '../models/scrcpy_instance_model.dart';
 import 'log_service.dart';
+import 'scrcpy_flags.dart';
 import 'shell_runner.dart';
 
 class ScrcpyProcessService {
@@ -31,6 +33,51 @@ class ScrcpyProcessService {
       );
       return [];
     }
+  }
+
+  /// The running scrcpy processes as instances. Empty on error.
+  static Future<List<ScrcpyInstance>> getInstances() async => [
+    for (final proc in await getScrcpyProcesses()) ?instanceFromProcess(proc),
+  ];
+
+  /// Builds an instance from one [getScrcpyProcesses] entry; null without a
+  /// usable pid.
+  static ScrcpyInstance? instanceFromProcess(Map<String, String> proc) {
+    final pid = int.tryParse(proc['pid'] ?? '') ?? 0;
+    if (pid == 0) return null;
+    final command = proc['fullCommand'];
+    final opts = scrcpyOptions(command);
+    return ScrcpyInstance(
+      pid: pid,
+      serial: opts['--serial'] ?? opts['-s'] ?? proc['deviceId'],
+      fullCommand: command,
+      windowTitle: proc['windowTitle'],
+      connectionType: switch (proc['connectionType']) {
+        'wireless' => ConnectionType.wireless,
+        'usb' => ConnectionType.usb,
+        _ => ConnectionType.unknown,
+      },
+      startTime: _parseStart(proc['startTime']),
+      memoryUsage: double.tryParse(proc['memoryUsage'] ?? ''),
+      modes: instanceModes(command),
+    );
+  }
+
+  /// Parses yyyyMMddHHmmss…; null when missing or malformed.
+  static DateTime? _parseStart(String? s) {
+    if (s == null || s.length < 14) return null;
+    int? at(int start, int end) => int.tryParse(s.substring(start, end));
+    final parts = [
+      at(0, 4),
+      at(4, 6),
+      at(6, 8),
+      at(8, 10),
+      at(10, 12),
+      at(12, 14),
+    ];
+    if (parts.contains(null)) return null;
+    final [y, mo, d, h, mi, sec] = parts.cast<int>();
+    return DateTime(y, mo, d, h, mi, sec);
   }
 
   /// Single Get-CimInstance call per refresh; WMIC is removed from recent
@@ -154,6 +201,23 @@ class ScrcpyProcessService {
   static bool exitFollowsUserKill(DateTime now) {
     final kill = lastUserKill;
     return kill != null && now.difference(kill) < const Duration(seconds: 10);
+  }
+
+  /// Ends [pid] at once, without letting it finish a recording.
+  static Future<void> forceKill(int pid) async {
+    lastUserKill = DateTime.now();
+    try {
+      if (Platform.isWindows) {
+        await ShellRunner.run('taskkill', ['/PID', '$pid', '/F']);
+      } else {
+        await ShellRunner.run('kill', ['-9', '$pid']);
+      }
+    } catch (e) {
+      LogService.error(
+        'ScrcpyProcessService/forceKill',
+        'Error killing process $pid: $e',
+      );
+    }
   }
 
   /// Kills a process by PID: gracefully if this app started it, otherwise

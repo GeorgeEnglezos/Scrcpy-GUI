@@ -43,6 +43,8 @@ dependencies:
   desktop_drop: ^0.4.4
   multi_dropdown: ^3.0.1
   archive: ^3.6.1
+  ffi: ^2.2.0
+  win32: ^5.15.0
 
 dev_dependencies:
   flutter_test:

@@ -34,6 +34,9 @@ class SurroundingPanel extends StatefulWidget {
   /// Opens the dialog for showing or hiding this panel's options.
   final VoidCallback? onEditOptions;
 
+  /// Extra header controls, shown only while the panel is open.
+  final List<Widget> headerActions;
+
   const SurroundingPanel({
     super.key,
     required this.icon,
@@ -47,6 +50,7 @@ class SurroundingPanel extends StatefulWidget {
     this.lockedExpanded = false,
     this.onExpandedChanged,
     this.onEditOptions,
+    this.headerActions = const [],
   });
 
   @override
@@ -127,6 +131,7 @@ class _SurroundingPanelState extends State<SurroundingPanel> {
                     widget.onExpandedChanged?.call(isExpanded);
                   },
             trailing: [
+              if (isExpanded) ...widget.headerActions,
               if (widget.onEditOptions != null)
                 IconButton(
                   onPressed: widget.onEditOptions,

@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import '../models/scrcpy_shortcut.dart';
 import '../models/settings_model.dart';
 import '../theme/app_theme_colors.dart';
 import '../services/settings_service.dart';
@@ -13,102 +14,16 @@ import '../theme/app_constants.dart';
 class ShortcutsPage extends StatelessWidget {
   const ShortcutsPage({super.key});
 
-  static const _display = [
-    _Shortcut('Switch fullscreen mode', ['MOD+f', 'F11']),
-    _Shortcut('Rotate display left', ['MOD+←']),
-    _Shortcut('Rotate display right', ['MOD+→']),
-    _Shortcut('Flip display horizontally', ['MOD+Shift+←', 'MOD+Shift+→']),
-    _Shortcut('Flip display vertically', ['MOD+Shift+↑', 'MOD+Shift+↓']),
-    _Shortcut('Pause or re-pause display', ['MOD+z']),
-    _Shortcut('Unpause display', ['MOD+Shift+z']),
-    _Shortcut('Reset video capture / encoding', ['MOD+Shift+r']),
-  ];
-
-  static const _window = [
-    _Shortcut('Quit', ['MOD+q']),
-    _Shortcut('Resize to 1:1 (pixel-perfect)', ['MOD+g']),
-    _Shortcut(
-      'Resize to remove black borders',
-      ['MOD+w', 'Double-left-click'],
-      'Double-click on black borders to remove them.',
-    ),
-  ];
-
-  static const _deviceButtons = [
-    _Shortcut('Click HOME', ['MOD+h', 'Middle-click']),
-    _Shortcut(
-      'Click BACK',
-      ['MOD+b', 'MOD+Backspace', 'Right-click'],
-      'Right-click turns the screen on if it was off, presses BACK otherwise.',
-    ),
-    _Shortcut('Click APP_SWITCH', [
-      'MOD+s',
-      '4th-click',
-    ], '4th and 5th mouse buttons, if your mouse has them.'),
-    _Shortcut(
-      'Click MENU (unlock screen)',
-      ['MOD+m'],
-      'For React Native apps in development, MENU triggers the development menu.',
-    ),
-    _Shortcut('Click VOLUME_UP', ['MOD+↑']),
-    _Shortcut('Click VOLUME_DOWN', ['MOD+↓']),
-    _Shortcut('Click POWER', ['MOD+p']),
-    _Shortcut(
-      'Power on',
-      ['Right-click'],
-      'Right-click turns the screen on if it was off, presses BACK otherwise.',
-    ),
-  ];
-
-  static const _screenControl = [
-    _Shortcut('Turn device screen off (keep mirroring)', ['MOD+o']),
-    _Shortcut('Turn device screen on', ['MOD+Shift+o']),
-    _Shortcut('Rotate device screen', ['MOD+r']),
-  ];
-
-  static const _panels = [
-    _Shortcut(
-      'Expand notification panel',
-      ['MOD+n', '5th-click'],
-      '4th and 5th mouse buttons, if your mouse has them.',
-    ),
-    _Shortcut(
-      'Expand settings panel',
-      ['MOD+n+n', 'Double-5th-click'],
-      '4th and 5th mouse buttons, if your mouse has them.',
-    ),
-    _Shortcut('Collapse panels', ['MOD+Shift+n']),
-  ];
-
-  static const _clipboard = [
-    _Shortcut('Copy to clipboard', ['MOD+c'], 'Only on Android >= 7.'),
-    _Shortcut('Cut to clipboard', ['MOD+x'], 'Only on Android >= 7.'),
-    _Shortcut('Synchronize clipboards and paste', [
-      'MOD+v',
-    ], 'Only on Android >= 7.'),
-    _Shortcut('Inject computer clipboard text', ['MOD+Shift+v']),
-    _Shortcut('Open keyboard settings (HID keyboard only)', ['MOD+k']),
-  ];
-
-  static const _camera = [
-    _Shortcut('Turn on the camera torch', ['MOD+t']),
-    _Shortcut('Turn off the camera torch', ['MOD+Shift+t']),
-    _Shortcut('Zoom camera in', ['MOD+↑']),
-    _Shortcut('Zoom camera out', ['MOD+↓']),
-  ];
-
-  static const _gestures = [
-    _Shortcut('Enable / disable FPS counter (stdout)', ['MOD+i']),
-    _Shortcut('Pinch-to-zoom / rotate', ['Ctrl+click-and-move']),
-    _Shortcut('Tilt vertically (slide with 2 fingers)', [
-      'Shift+click-and-move',
-    ]),
-    _Shortcut('Tilt horizontally (slide with 2 fingers)', [
-      'Ctrl+Shift+click-and-move',
-    ]),
-    _Shortcut('Install APK from computer', ['Drag & drop APK']),
-    _Shortcut('Push file to device', ['Drag & drop non-APK file']),
-  ];
+  static const _categoryIcons = {
+    'Display': Icons.monitor,
+    'Window': Icons.crop_free,
+    'Device Buttons': Icons.phone_android,
+    'Screen Control': Icons.light_mode,
+    'Clipboard': Icons.content_paste,
+    'Panels': Icons.view_agenda_outlined,
+    'Camera (camera mode only)': Icons.camera_alt,
+    'Gestures & Other': Icons.touch_app,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -137,86 +52,17 @@ class ShortcutsPage extends StatelessWidget {
                     mainAxisSpacing: 16,
                     crossAxisSpacing: 16,
                     children: [
-                      StaggeredGridTile.fit(
-                        crossAxisCellCount: 1,
-                        child: _buildCategory(
-                          Icons.monitor,
-                          'Display',
-                          _display,
-                          context,
-                          isWide,
+                      for (final category in scrcpyShortcutCategories)
+                        StaggeredGridTile.fit(
+                          crossAxisCellCount: 1,
+                          child: _buildCategory(
+                            _categoryIcons[category.title] ?? Icons.keyboard,
+                            category.title,
+                            category.shortcuts,
+                            context,
+                            isWide,
+                          ),
                         ),
-                      ),
-                      StaggeredGridTile.fit(
-                        crossAxisCellCount: 1,
-                        child: _buildCategory(
-                          Icons.crop_free,
-                          'Window',
-                          _window,
-                          context,
-                          isWide,
-                        ),
-                      ),
-                      StaggeredGridTile.fit(
-                        crossAxisCellCount: 1,
-                        child: _buildCategory(
-                          Icons.phone_android,
-                          'Device Buttons',
-                          _deviceButtons,
-                          context,
-                          isWide,
-                        ),
-                      ),
-                      StaggeredGridTile.fit(
-                        crossAxisCellCount: 1,
-                        child: _buildCategory(
-                          Icons.light_mode,
-                          'Screen Control',
-                          _screenControl,
-                          context,
-                          isWide,
-                        ),
-                      ),
-                      StaggeredGridTile.fit(
-                        crossAxisCellCount: 1,
-                        child: _buildCategory(
-                          Icons.content_paste,
-                          'Clipboard',
-                          _clipboard,
-                          context,
-                          isWide,
-                        ),
-                      ),
-                      StaggeredGridTile.fit(
-                        crossAxisCellCount: 1,
-                        child: _buildCategory(
-                          Icons.view_agenda_outlined,
-                          'Panels',
-                          _panels,
-                          context,
-                          isWide,
-                        ),
-                      ),
-                      StaggeredGridTile.fit(
-                        crossAxisCellCount: 1,
-                        child: _buildCategory(
-                          Icons.camera_alt,
-                          'Camera (camera mode only)',
-                          _camera,
-                          context,
-                          isWide,
-                        ),
-                      ),
-                      StaggeredGridTile.fit(
-                        crossAxisCellCount: 1,
-                        child: _buildCategory(
-                          Icons.touch_app,
-                          'Gestures & Other',
-                          _gestures,
-                          context,
-                          isWide,
-                        ),
-                      ),
                       StaggeredGridTile.fit(
                         crossAxisCellCount: columns,
                         child: _buildFootnotes(context),
@@ -242,7 +88,7 @@ class ShortcutsPage extends StatelessWidget {
   Widget _buildCategory(
     IconData icon,
     String title,
-    List<_Shortcut> shortcuts,
+    List<ScrcpyShortcut> shortcuts,
     BuildContext context,
     bool isWide,
   ) {
@@ -262,7 +108,7 @@ class ShortcutsPage extends StatelessWidget {
   }
 
   Widget _buildShortcutRow(
-    _Shortcut shortcut,
+    ScrcpyShortcut shortcut,
     bool isEven,
     BuildContext context,
     bool isWide,
@@ -511,12 +357,4 @@ class ShortcutsPage extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Shortcut {
-  final String action;
-  final List<String> combos;
-  final String? tooltip;
-
-  const _Shortcut(this.action, this.combos, [this.tooltip]);
 }
