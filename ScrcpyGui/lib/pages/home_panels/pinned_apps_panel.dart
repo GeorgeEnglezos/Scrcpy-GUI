@@ -147,7 +147,6 @@ class _PinnedAppsPanelState extends State<PinnedAppsPanel> {
                       ((width - _kTileSpacing * (perRow - 1)) / perRow)
                           .floorToDouble();
                   return Wrap(
-                    alignment: WrapAlignment.center,
                     spacing: _kTileSpacing,
                     runSpacing: _kTileSpacing,
                     children: [

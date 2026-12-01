@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -92,6 +93,31 @@ void main() {
     expect(tiles.map((t) => t.label), ['Beta', 'Alpha']);
     expect(tiles.every((t) => !t.isFavorite), isTrue);
     expect(find.text(_emptyText), findsNothing);
+  });
+
+  testWidgets('a part-filled last row starts at the left edge', (
+    tester,
+  ) async {
+    // Seven tiles in an 800 px test window wrap onto a second, shorter row.
+    const pins = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    DeviceManagerService.devicesInfo[device] = PhoneInfoModel(
+      deviceId: device,
+      packages: pins,
+    );
+    final controller = AppIconController(
+      appDrawerSettings: AppDrawerSettings(favorites: pins),
+    );
+
+    await pumpPanel(tester, controller: controller);
+
+    final corners = find
+        .byType(AppTile)
+        .evaluate()
+        .map((e) => tester.getTopLeft(find.byWidget(e.widget)))
+        .toList();
+    final lastRow = corners.where((c) => c.dy == corners.last.dy);
+    expect(corners.last.dy, greaterThan(corners.first.dy));
+    expect(lastRow.map((c) => c.dx).reduce(min), corners.first.dx);
   });
 
   testWidgets('shows the empty line when nothing pinned is on the device', (
