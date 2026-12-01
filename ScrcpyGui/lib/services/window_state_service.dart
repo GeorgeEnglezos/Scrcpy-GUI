@@ -151,6 +151,10 @@ class WindowStateService with WindowListener {
   void onWindowClose() async {
     _saveTimer?.cancel();
     try {
+      // destroy() only posts a quit message on Windows, and the runner tears
+      // the engine down before it removes the window. Hidden first, the window
+      // is gone at once instead of sitting frozen through the teardown.
+      await windowManager.hide();
       await _save().timeout(const Duration(seconds: 2));
     } catch (_) {
       // Losing the last resize is not worth blocking the close on.

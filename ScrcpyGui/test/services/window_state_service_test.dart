@@ -1,7 +1,9 @@
-import 'dart:ui';
+import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scrcpy_gui_prod/models/settings_model.dart';
+import 'package:scrcpy_gui_prod/services/settings_service.dart';
 import 'package:scrcpy_gui_prod/services/window_state_service.dart';
 
 /// 1920x1080 at 125% scaling, minus the taskbar. This is the display the bug
@@ -153,5 +155,26 @@ void main() {
       final restored = AppSettings.fromJsonString('{}');
       expect(restored.windowState, isNull);
     });
+  });
+
+  test('closing hides the window before the save and the teardown', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('window_manager');
+    final calls = <String>[];
+    final destroyed = Completer<void>();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      if (call.method == 'destroy') destroyed.complete();
+      // Minimized makes the save return early, so no settings are touched.
+      return call.method == 'isMinimized' ? true : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    WindowStateService(SettingsService()).onWindowClose();
+    await destroyed.future;
+
+    expect(calls, ['hide', 'isMinimized', 'destroy']);
   });
 }
