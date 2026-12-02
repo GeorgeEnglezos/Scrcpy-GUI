@@ -5,6 +5,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import '../models/color_preset.dart';
 import 'app_colors.dart';
 
 /// Provides the application's Material Design theme configuration.
@@ -24,7 +25,7 @@ class AppTheme {
   /// Themes are functions of the primary color (not statics) because
   /// component themes (buttons, inputs) capture colors at construction;
   /// a later `copyWith(colorScheme: ...)` would leave them stale.
-  static ThemeData dark(Color primary) =>
+  static ThemeData dark(Color primary, {Color? fieldBorder}) =>
       ThemeData.dark(useMaterial3: true).copyWith(
         scaffoldBackgroundColor: AppColors.background,
         cardColor: AppColors.surface,
@@ -40,11 +41,13 @@ class AppTheme {
           bodyMedium: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w500),
         ),
         elevatedButtonTheme: _elevatedButtonTheme(primary),
-        inputDecorationTheme: _inputDecorationTheme(primary, AppColors.divider),
+        outlinedButtonTheme: _outlinedButtonTheme,
+        inputDecorationTheme:
+            _inputDecorationTheme(primary, fieldBorder ?? AppColors.divider),
       );
 
   /// Builds the light theme with [primary] as the accent color.
-  static ThemeData light(Color primary) =>
+  static ThemeData light(Color primary, {Color? fieldBorder}) =>
       ThemeData.light(useMaterial3: true).copyWith(
         scaffoldBackgroundColor: _lightBackground,
         cardColor: _lightSurface,
@@ -62,16 +65,38 @@ class AppTheme {
           bodyMedium: TextStyle(color: _lightTextSecondary, fontWeight: FontWeight.w500),
         ),
         elevatedButtonTheme: _elevatedButtonTheme(primary),
-        inputDecorationTheme: _inputDecorationTheme(primary, _lightDivider),
+        outlinedButtonTheme: _outlinedButtonTheme,
+        inputDecorationTheme:
+            _inputDecorationTheme(primary, fieldBorder ?? _lightDivider),
       );
 
-  /// App-wide default elevated-button look (the style repeated across
-  /// pages before theming): primary background, white text, 8px radius.
+  /// Same 8px corners as filled buttons, instead of Material's pill.
+  static final OutlinedButtonThemeData _outlinedButtonTheme =
+      OutlinedButtonThemeData(
+    style: OutlinedButton.styleFrom(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    ),
+  );
+
+  /// Outlined red button for actions that throw settings or data away.
+  static final ButtonStyle destructiveOutlined = OutlinedButton.styleFrom(
+    foregroundColor: AppColors.error,
+    side: BorderSide(color: AppColors.error.withValues(alpha: 0.6)),
+  );
+
+  /// Confirm button inside a destructive dialog.
+  static final ButtonStyle destructiveFilled = ElevatedButton.styleFrom(
+    backgroundColor: AppColors.actionRed,
+    foregroundColor: onColor(AppColors.actionRed),
+  );
+
+  /// App-wide default elevated-button look: primary background, a label color
+  /// that reads on it, 8px radius.
   static ElevatedButtonThemeData _elevatedButtonTheme(Color primary) =>
       ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: primary,
-          foregroundColor: Colors.white,
+          foregroundColor: onColor(primary),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(8),

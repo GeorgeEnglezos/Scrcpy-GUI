@@ -2,13 +2,16 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
+import '../../models/scrcpy_command.dart';
 import '../../services/command_notifier.dart';
-import '../../services/settings_service.dart';
+import '../../theme/app_theme_colors.dart';
 import '../../widgets/custom_checkbox.dart';
 import '../../widgets/custom_searchbar.dart';
 import '../../widgets/custom_textinput.dart';
+import '../../widgets/panel_options.dart';
 import '../../widgets/surrounding_panel.dart';
 
 class RecordingCommandsPanel extends StatefulWidget {
@@ -19,142 +22,135 @@ class RecordingCommandsPanel extends StatefulWidget {
 }
 
 class _RecordingCommandsPanelState extends State<RecordingCommandsPanel> {
-  final List<String> outputFormats = [
-    'mp4', 'mkv', 'm4a', 'mka', 'opus', 'aac', 'flac', 'wav',
-  ];
   final List<String> orientations = ['0', '90', '180', '270'];
-
-  void _initializeRecordingOptions(CommandNotifier notifier) {
-    final now = DateTime.now();
-    final formattedDateTime =
-        '${now.year}_${now.month.toString().padLeft(2, '0')}_'
-        '${now.day.toString().padLeft(2, '0')}_'
-        '${now.hour.toString().padLeft(2, '0')}_'
-        '${now.minute.toString().padLeft(2, '0')}_'
-        '${now.second.toString().padLeft(2, '0')}';
-    final recordingsDir =
-        SettingsService.currentSettings?.recordingsDirectory ?? '';
-    notifier.update(notifier.current.copyWith(
-      outputFile: '$recordingsDir/Scrcpy_$formattedDateTime',
-      outputFormat: 'mp4',
-    ));
-  }
 
   @override
   Widget build(BuildContext context) {
     final notifier = Provider.of<CommandNotifier>(context);
     final cmd = notifier.current;
-    final enableRecording = cmd.outputFile.isNotEmpty;
+
+    final options = [
+      PanelOption(
+        flag: '--record',
+        label: 'Enable Recording',
+        description:
+            'Record screen to file. The format is determined by the --record-format option if set, or by the file extension.',
+        inUse: cmd.recordEnabled,
+        onClear: () => notifier.update(notifier.current.copyWith(recordEnabled: false)),
+        build: (o) => CustomCheckbox(
+          label: o.label,
+          value: cmd.recordEnabled,
+          // The name stays as typed; an empty one is dated at Run.
+          onChanged: (val) => notifier.update(
+            val
+                ? cmd.copyWith(
+                    recordEnabled: true,
+                    outputFormat: cmd.outputFormat.isEmpty
+                        ? 'mp4'
+                        : cmd.outputFormat,
+                  )
+                : cmd.copyWith(recordEnabled: false),
+          ),
+          tooltip: o.description,
+        ),
+      ),
+      PanelOption(
+        flag: '(record file name)',
+        label: 'File Name',
+        description:
+            'A name is saved in the Recordings folder; a full path is used as typed. Left empty, the date and time are used. The format comes from the Format option or the file extension.',
+        span: 2,
+        inUse: cmd.outputFile.isNotEmpty,
+        onClear: () => notifier.update(notifier.current.copyWith(outputFile: '')),
+        build: (o) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CustomTextField(
+              disabledReason: cmd.recordingOptionsBlocked,
+              label: o.label,
+              hint: 'Scrcpy_(date and time)',
+              value: cmd.outputFile,
+              onChanged: (val) =>
+                  notifier.update(cmd.copyWith(outputFile: val)),
+              tooltip: o.description,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Saved in: ${p.dirname(cmd.recordingPath(notifier.recordingsDirectory))}',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: context.appTextSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+      PanelOption(
+        flag: '--record-format',
+        label: 'Format',
+        description:
+            'Force recording format (mp4, mkv, m4a, mka, opus, aac, flac or wav).',
+        span: 3,
+        // Recording needs a format to run, so Format stays on screen while
+        // recording is on, even when hidden.
+        inUse: cmd.outputFormat.isNotEmpty || cmd.recordEnabled,
+        onClear: () => notifier.update(notifier.current.copyWith(outputFormat: '')),
+        build: (o) => CustomSearchBar(
+          disabledReason: cmd.recordingOptionsBlocked,
+          label: o.label,
+          restrictToSuggestions: true,
+          suggestions: recordFormats,
+          value: cmd.outputFormat.isEmpty ? null : cmd.outputFormat,
+          onChanged: (val) => notifier.update(cmd.copyWith(outputFormat: val)),
+          onClear: o.onClear,
+          tooltip: o.description,
+        ),
+      ),
+      PanelOption(
+        flag: '--record-orientation',
+        label: 'Record Orientation',
+        description:
+            'Set the record orientation. The number represents the clockwise rotation in degrees (0, 90, 180, 270). Default is 0.',
+        inUse: cmd.recordOrientation.isNotEmpty,
+        onClear: () => notifier.update(notifier.current.copyWith(recordOrientation: '')),
+        build: (o) => CustomSearchBar(
+          disabledReason: cmd.recordOrientationBlocked,
+          label: o.label,
+          restrictToSuggestions: true,
+          suggestions: orientations,
+          value: cmd.recordOrientation.isEmpty ? null : cmd.recordOrientation,
+          onChanged: (val) =>
+              notifier.update(cmd.copyWith(recordOrientation: val)),
+          onClear: o.onClear,
+          tooltip: o.description,
+        ),
+      ),
+    ];
 
     return SurroundingPanel(
       icon: Icons.videocam,
       title: 'Recording',
       panelType: 'Recording',
-      showButton: true,
+      panelId: 'recording',
+      onEditOptions: () => showPanelOptionsDialog(
+        context,
+        panelId: 'recording',
+        title: 'Recording',
+        options: options,
+      ),
       onSaveDefaultPressed: () => notifier.saveDefault(),
-      onClearPressed: () => notifier.update(cmd.copyWith(
+      clearedCommand: cmd.copyWith(
+        recordEnabled: false,
         outputFile: '',
         outputFormat: '',
         recordOrientation: '',
-      )),
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 20),
-
-          Row(
-            children: [
-              Expanded(
-                flex: 1,
-                child: CustomCheckbox(
-                  label: 'Enable Recording',
-                  value: enableRecording,
-                  onChanged: (val) {
-                    if (val) {
-                      _initializeRecordingOptions(notifier);
-                    } else {
-                      notifier.update(cmd.copyWith(
-                        outputFile: '',
-                        outputFormat: '',
-                        recordOrientation: '',
-                      ));
-                    }
-                  },
-                  tooltip: 'Record screen to file. The format is determined by the --record-format option if set, or by the file extension.',
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                flex: 2,
-                child: AbsorbPointer(
-                  absorbing: !enableRecording,
-                  child: Opacity(
-                    opacity: enableRecording ? 1.0 : 0.5,
-                    child: CustomTextField(
-                      label: 'File Name',
-                      value: cmd.outputFile,
-                      onChanged: (val) =>
-                          notifier.update(cmd.copyWith(outputFile: val)),
-                      tooltip: 'Set the file path for recording. The format is determined by the file extension or the output format option.',
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-
-          Row(
-            children: [
-              Expanded(
-                child: AbsorbPointer(
-                  absorbing: !enableRecording,
-                  child: Opacity(
-                    opacity: enableRecording ? 1.0 : 0.5,
-                    child: CustomSearchBar(
-                      hintText: 'Select format',
-                      suggestions: outputFormats,
-                      value: cmd.outputFormat.isEmpty ? null : cmd.outputFormat,
-                      onChanged: (val) =>
-                          notifier.update(cmd.copyWith(outputFormat: val)),
-                      onClear: () =>
-                          notifier.update(cmd.copyWith(outputFormat: '')),
-                      tooltip: 'Force recording format (mp4, mkv, m4a, mka, opus, aac, flac or wav).',
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-
-          Row(
-            children: [
-              Expanded(
-                child: AbsorbPointer(
-                  absorbing: !enableRecording,
-                  child: Opacity(
-                    opacity: enableRecording ? 1.0 : 0.5,
-                    child: CustomSearchBar(
-                      hintText: 'Record Orientation',
-                      suggestions: orientations,
-                      value: cmd.recordOrientation.isEmpty
-                          ? null
-                          : cmd.recordOrientation,
-                      onChanged: (val) =>
-                          notifier.update(cmd.copyWith(recordOrientation: val)),
-                      onClear: () =>
-                          notifier.update(cmd.copyWith(recordOrientation: '')),
-                      tooltip: 'Set the record orientation. The number represents the clockwise rotation in degrees (0, 90, 180, 270). Default is 0.',
-                    ),
-                  ),
-                ),
-              ),
-              const Spacer(flex: 2),
-            ],
-          ),
+          PanelOptionGrid(panelId: 'recording', options: options),
         ],
       ),
     );

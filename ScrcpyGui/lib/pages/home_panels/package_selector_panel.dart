@@ -22,6 +22,7 @@ class _PackageSelectorPanelState extends State<PackageSelectorPanel> {
   Map<String, String> reverseLabels = {}; // label -> package
   final Map<String, File?> _packageIconByName = {};
   DeviceManagerService? _deviceManager;
+  bool _reloading = false;
 
   @override
   void initState() {
@@ -71,9 +72,11 @@ class _PackageSelectorPanelState extends State<PackageSelectorPanel> {
     }
 
     final cachedLabels = await AppIconCache.loadCachedLabels();
+    if (!mounted) return;
     final mergedLabels = {
       for (var entry in info.packageLabels.entries)
-        entry.key: (entry.value == entry.key &&
+        entry.key:
+            (entry.value == entry.key &&
                 cachedLabels[entry.key]?.isNotEmpty == true)
             ? cachedLabels[entry.key]!
             : entry.value,
@@ -117,6 +120,20 @@ class _PackageSelectorPanelState extends State<PackageSelectorPanel> {
     });
   }
 
+  /// Asks the phone for its package list again instead of reading the cache.
+  Future<void> _reloadFromDevice() async {
+    final deviceManager = context.read<DeviceManagerService>();
+    final deviceId = deviceManager.selectedDevice;
+    if (deviceId == null) return _loadPackages();
+    setState(() => _reloading = true);
+    try {
+      // The packagesReloadedTick listener picks up the new list.
+      await deviceManager.reloadDevice(deviceId);
+    } finally {
+      if (mounted) setState(() => _reloading = false);
+    }
+  }
+
   Widget _buildPackageIcon(File? iconFile) {
     if (iconFile != null) {
       return ClipRRect(
@@ -145,6 +162,10 @@ class _PackageSelectorPanelState extends State<PackageSelectorPanel> {
   Widget build(BuildContext context) {
     final notifier = Provider.of<CommandNotifier>(context);
     final cmd = notifier.current;
+    final deviceManager = context.watch<DeviceManagerService>();
+    final disabledReason =
+        deviceManager.blockedReason(deviceManager.selectedDevice) ??
+        (_reloading ? 'Loading apps from the phone...' : null);
     final suggestions = packageLabels.values.toList()..sort();
     // Derive the displayed value from the canonical command state so a
     // preset load or device-switch reset is reflected immediately.
@@ -153,18 +174,19 @@ class _PackageSelectorPanelState extends State<PackageSelectorPanel> {
         : (packageLabels[cmd.selectedPackage] ?? cmd.selectedPackage);
 
     return SurroundingPanel(
+      panelId: 'package',
       title: 'Applications',
       icon: Icons.apps,
       panelType: 'Package Selector',
-      showButton: true,
       onSaveDefaultPressed: () => notifier.saveDefault(),
-      onClearPressed: () =>
-          notifier.update(cmd.copyWith(selectedPackage: '')),
+      clearedCommand: cmd.copyWith(selectedPackage: ''),
       child: Column(
         children: [
           const SizedBox(height: 20),
           CustomSearchBar(
-            hintText: 'Search App...',
+            label: 'App to Start',
+            restrictToSuggestions: true,
+            disabledReason: disabledReason,
             value: displayLabel,
             suggestions: suggestions,
             suggestionMatcher: (label, query) {
@@ -175,17 +197,17 @@ class _PackageSelectorPanelState extends State<PackageSelectorPanel> {
             },
             suggestionLeadingBuilder: (appName) {
               final packageName = reverseLabels[appName];
-              final iconFile =
-                  packageName != null ? _packageIconByName[packageName] : null;
+              final iconFile = packageName != null
+                  ? _packageIconByName[packageName]
+                  : null;
               return _buildPackageIcon(iconFile);
             },
             onChanged: (value) {
               final packageName = reverseLabels[value] ?? value;
               notifier.update(cmd.copyWith(selectedPackage: packageName));
             },
-            onClear: () =>
-                notifier.update(cmd.copyWith(selectedPackage: '')),
-            onReload: _loadPackages,
+            onClear: () => notifier.update(cmd.copyWith(selectedPackage: '')),
+            onReload: _reloadFromDevice,
           ),
         ],
       ),

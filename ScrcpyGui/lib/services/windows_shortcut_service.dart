@@ -32,17 +32,13 @@ class WindowsShortcutService {
         icoPath = await _writeIcoFromPng(iconPngFile, packageName);
       }
 
-      // Split the command into target executable and arguments.
-      // scrcpyCommand may be just "scrcpy ..." or a full path.
-      final parts = _splitCommand(scrcpyCommand);
-      final target = parts.$1;
-      final args = parts.$2;
-
+      final target = shortcutTarget(scrcpyCommand);
       final ps = buildShortcutScript(
         safeName: safeName,
-        target: target,
-        args: args,
+        target: target.exe,
+        args: target.args,
         icoPath: icoPath,
+        minimized: target.viaCmd,
       );
 
       final result = await Process.run(
@@ -61,7 +57,25 @@ class WindowsShortcutService {
     }
   }
 
-  /// Builds the PowerShell script that creates the .lnk file.
+  /// Splits [scrcpyCommand] into the shortcut's target and arguments.
+  ///
+  /// A bare `scrcpy` (no folder configured) goes through `cmd.exe /c`:
+  /// Windows pins a bare target to its full path when it saves the .lnk, and
+  /// a WinGet upgrade deletes that versioned folder. A configured folder is
+  /// kept as its full path.
+  @visibleForTesting
+  static ({String exe, String args, bool viaCmd}) shortcutTarget(
+    String scrcpyCommand,
+  ) {
+    final (exe, args) = _splitCommand(scrcpyCommand);
+    if (exe.toLowerCase() == 'scrcpy') {
+      return (exe: 'cmd.exe', args: '/c scrcpy $args'.trim(), viaCmd: true);
+    }
+    return (exe: exe, args: args, viaCmd: false);
+  }
+
+  /// Builds the PowerShell script that creates the .lnk file. [minimized]
+  /// starts the window minimized, for the cmd.exe wrapper.
   ///
   /// Exposed for testing; does not touch the filesystem or spawn processes.
   @visibleForTesting
@@ -70,6 +84,7 @@ class WindowsShortcutService {
     required String target,
     required String args,
     String? icoPath,
+    bool minimized = false,
   }) {
     final escapedName = safeName.replaceAll("'", "''");
     final escapedIco = icoPath?.replaceAll("'", "''");
@@ -82,6 +97,8 @@ class WindowsShortcutService {
     ps.writeln("\$lnk.TargetPath = '$target'");
     ps.writeln("\$lnk.Arguments = '${args.replaceAll("'", "''")}'");
     ps.writeln("\$lnk.WorkingDirectory = ''");
+    // 7 = minimized, so the cmd.exe console stays out of the way.
+    if (minimized) ps.writeln(r'$lnk.WindowStyle = 7');
     if (escapedIco != null) {
       ps.writeln("\$lnk.IconLocation = '$escapedIco,0'");
     }

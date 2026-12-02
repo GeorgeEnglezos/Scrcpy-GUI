@@ -26,6 +26,36 @@ class AdbStatus {
   const AdbStatus({required this.reachable, required this.deviceCount});
 }
 
+/// One line of `adb devices -l`.
+class AdbDevice {
+  final String serial;
+
+  /// adb's state column: `device` when usable, otherwise e.g. `unauthorized`
+  /// (USB debugging prompt not accepted yet) or `offline`.
+  final String state;
+
+  /// From the `model:` field, with underscores as spaces. Null when adb does
+  /// not report it, which is the case for unauthorized devices.
+  final String? model;
+
+  const AdbDevice({required this.serial, required this.state, this.model});
+
+  bool get isReady => state == 'device';
+
+  /// Why scrcpy cannot use this device yet, or null when it can.
+  String? get blockedReason => switch (state) {
+    'device' => null,
+    'unauthorized' => 'Accept the USB debugging prompt on your phone',
+    _ => 'Device is $state',
+  };
+
+  /// Picker text: "Model (serial)", or the serial with an unusable state.
+  String get label {
+    final name = model == null ? serial : '$model ($serial)';
+    return isReady ? name : '$name ($state)';
+  }
+}
+
 class AdbService {
   /// Returns the adb executable path.
   ///
@@ -44,8 +74,12 @@ class AdbService {
   static String get scrcpyExecutable {
     final dir = SettingsService.currentSettings?.scrcpyDirectory ?? '';
     if (dir.isEmpty) return 'scrcpy';
-    return p.join(dir, Platform.isWindows ? 'scrcpy.exe' : 'scrcpy');
+    return p.join(dir, scrcpyExeName);
   }
+
+  /// The scrcpy executable's file name on this platform.
+  static String get scrcpyExeName =>
+      Platform.isWindows ? 'scrcpy.exe' : 'scrcpy';
 
   /// Whether [directory] contains the platform's scrcpy executable.
   ///
@@ -54,8 +88,7 @@ class AdbService {
   /// [ShellRunner.hostFileExists] so that under Flatpak the check runs on the
   /// same host that will actually run scrcpy, not the sandbox's limited view.
   static Future<bool> hasScrcpyIn(String directory) {
-    final exeName = Platform.isWindows ? 'scrcpy.exe' : 'scrcpy';
-    return ShellRunner.hostFileExists(p.join(directory, exeName));
+    return ShellRunner.hostFileExists(p.join(directory, scrcpyExeName));
   }
 
   /// Test-only override for the WinGet packages root, so the on-disk search
@@ -199,9 +232,21 @@ class AdbService {
   /// injects the currently selected device when they are run or downloaded.
   static String applySerial(String command, String? serial) {
     final stripped = _stripSerial(command);
-    if (serial == null || serial.isEmpty) return stripped;
+    if (serial == null || serial.isEmpty || hasDeviceSelector(stripped)) {
+      return stripped;
+    }
     return '$stripped --serial=$serial';
   }
+
+  /// scrcpy accepts one device selector. With one of these in the command,
+  /// adding --serial makes it refuse to start. Quoted text (a window title)
+  /// is not an option.
+  static bool hasDeviceSelector(String command) =>
+      _deviceSelector.hasMatch(command.replaceAll(_quotedText, '""'));
+  static final _deviceSelector = RegExp(
+    r'(?:^|\s)(?:--select-usb|--select-tcpip|-d|-e|--tcpip=\S+)(?=\s|$)',
+  );
+  static final _quotedText = RegExp(r'"(?:\\"|[^"])*"');
 
   /// Widget tests run under fake async, which cannot complete a real process
   /// spawn, set true there so [isScrcpyOnPath] short-circuits.
@@ -238,37 +283,64 @@ class AdbService {
   static Future<ProcessResult> runAdbProcess(
     List<String> args, {
     Duration? timeout,
-  }) =>
-      ShellRunner.run(adbExecutable, args, timeout: timeout);
+  }) => ShellRunner.run(adbExecutable, args, timeout: timeout);
 
   /// Runs a command in the device shell and returns trimmed stdout
   /// ('' on failure).
   static Future<String> _deviceShell(
     String deviceId,
     List<String> deviceArgs,
-  ) =>
-      ShellRunner.runOut(
-        adbExecutable,
-        ['-s', deviceId, 'shell', ...deviceArgs],
-      );
+  ) => ShellRunner.runOut(adbExecutable, [
+    '-s',
+    deviceId,
+    'shell',
+    ...deviceArgs,
+  ]);
 
-  /// Returns a list of connected device IDs via `adb devices`.
+  /// Returns every device `adb devices -l` lists, unusable ones included.
   /// Works with both USB and wireless (IP:port) connections.
-  static Future<List<String>> adbDevices() async {
+  static Future<List<AdbDevice>> adbDevices() async {
     // Timeout: a device showing the "Allow USB debugging?" prompt can hang
     // adb; without it the 2s poll piles up stuck calls.
-    final output = await ShellRunner.runOut(
-      adbExecutable,
-      ['devices'],
-      timeout: const Duration(seconds: 10),
-    );
-    final lines = output.split('\n');
-    return lines
-        .skip(1)
-        .map((l) => l.split('\t').first.trim())
-        .where((id) => id.isNotEmpty)
-        .toList();
+    final output = await ShellRunner.runOut(adbExecutable, [
+      'devices',
+      '-l',
+    ], timeout: const Duration(seconds: 10));
+    return parseDevices(output);
   }
+
+  /// Parses `adb devices -l` output. Columns are space padded; daemon
+  /// start-up lines (`* daemon ...`) and the header are skipped.
+  static List<AdbDevice> parseDevices(String output) {
+    final devices = <AdbDevice>[];
+    for (final line in output.split('\n')) {
+      final fields = line.trim().split(RegExp(r'\s+'));
+      if (fields.length < 2 ||
+          fields.first.startsWith('*') ||
+          line.startsWith('List of devices')) {
+        continue;
+      }
+      final model = fields
+          .firstWhere((f) => f.startsWith('model:'), orElse: () => '')
+          .replaceFirst('model:', '')
+          .replaceAll('_', ' ');
+      devices.add(
+        AdbDevice(
+          serial: fields[0],
+          // Linux reports "no permissions (...)" as the state.
+          state: fields[1] == 'no' ? 'no permissions' : fields[1],
+          model: model.isEmpty ? null : model,
+        ),
+      );
+    }
+    return devices;
+  }
+
+  /// Whether scrcpy can run with [directory] as the configured scrcpy folder.
+  /// A configured folder is what [scrcpyExecutable] uses, so PATH only counts
+  /// when no folder is set.
+  static Future<bool> scrcpyAvailable(String directory) =>
+      directory.isEmpty ? isScrcpyOnPath() : hasScrcpyIn(directory);
 
   /// Probes whether adb is usable, and how many devices it sees.
   ///
@@ -285,10 +357,9 @@ class AdbService {
     try {
       // A missing executable raises ProcessException instead of returning a
       // non-zero exit code, so the catch is load-bearing, not defensive.
-      final result = await runAdbProcess(
-        ['version'],
-        timeout: const Duration(seconds: 10),
-      );
+      final result = await runAdbProcess([
+        'version',
+      ], timeout: const Duration(seconds: 10));
       if (result.exitCode != 0) {
         return const AdbStatus(reachable: false, deviceCount: 0);
       }
@@ -321,10 +392,11 @@ class AdbService {
   /// Loads raw `scrcpy --list-encoders` output for a device.
   /// Parse it with [parseVideoEncoders] / [parseAudioEncoders].
   static Future<String> loadScrcpyEncoders({required String deviceId}) {
-    return ShellRunner.runOut(
-      scrcpyExecutable,
-      ['--list-encoders', '-s', deviceId],
-    );
+    return ShellRunner.runOut(scrcpyExecutable, [
+      '--list-encoders',
+      '-s',
+      deviceId,
+    ]);
   }
 
   /// Extracts video encoder flags from `scrcpy --list-encoders` output.
@@ -371,10 +443,12 @@ class AdbService {
     // adb tcpip writes its confirmation to stderr on modern adb versions.
     // Check exit code instead of stdout content.
     try {
-      final result = await ShellRunner.run(
-        adbExecutable,
-        ['-s', deviceId, 'tcpip', '$port'],
-      );
+      final result = await ShellRunner.run(adbExecutable, [
+        '-s',
+        deviceId,
+        'tcpip',
+        '$port',
+      ]);
       if (result.exitCode != 0) return '';
       final combined = '${result.stdout}${result.stderr}'.trim();
       return combined.isEmpty ? 'ok' : combined;
@@ -480,8 +554,10 @@ class AdbService {
       }
 
       // Step 2: Disconnect the wireless connection
-      final disconnectResult =
-          await ShellRunner.runOut(adbExecutable, ['disconnect', deviceId]);
+      final disconnectResult = await ShellRunner.runOut(adbExecutable, [
+        'disconnect',
+        deviceId,
+      ]);
 
       if (disconnectResult.contains('disconnected') ||
           disconnectResult.isEmpty) {

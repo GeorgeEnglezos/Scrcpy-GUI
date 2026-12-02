@@ -26,7 +26,9 @@ Future<void> pumpApp(WidgetTester tester, AppSettings settings) async {
           // Not initialize()d, no adb polling in tests.
           create: (_) => DeviceManagerService(),
         ),
-        ChangeNotifierProvider<CommandNotifier>(create: (_) => CommandNotifier()),
+        ChangeNotifierProvider<CommandNotifier>(
+          create: (_) => CommandNotifier(),
+        ),
         ChangeNotifierProvider<AppIconController>(create: (_) => AppIconController()),
         ChangeNotifierProvider<ColorThemeNotifier>(
           create: (_) => ColorThemeNotifier(presets: [preset], selectedName: 'Dark'),

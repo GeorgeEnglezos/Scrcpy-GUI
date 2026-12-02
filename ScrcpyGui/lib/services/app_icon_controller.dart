@@ -50,8 +50,8 @@ class AppIconController extends ChangeNotifier {
       switch (appDrawerSettings.iconFetchMethod) {
         IconFetchMethod.adbScrape => const AdbScrapeStrategy(),
         IconFetchMethod.helperApk => HelperApkStrategy(
-            autoInstall: helperApkAutoInstall,
-          ),
+          autoInstall: helperApkAutoInstall,
+        ),
       };
 
   /// Loads icons and labels for [packages] on [deviceId].
@@ -145,12 +145,7 @@ class AppIconController extends ChangeNotifier {
   }) async {
     if (currentDeviceId == null || labels.isEmpty) return;
 
-    final missing = labels.keys.where((pkg) {
-      final hasIcon = icons[pkg] != null && icons[pkg]!.path.isNotEmpty;
-      final hasLabel = labels[pkg] != pkg;
-      return !hasIcon || !hasLabel;
-    }).toList();
-
+    final missing = missingPackages;
     if (missing.isEmpty) return;
     await _runStrategy(
       missing,
@@ -159,6 +154,14 @@ class AppIconController extends ChangeNotifier {
       onError: onError,
     );
   }
+
+  /// Packages with no icon (null or sentinel) or a label that is still the
+  /// raw package name.
+  List<String> get missingPackages => labels.keys.where((pkg) {
+    final hasIcon = (icons[pkg]?.path ?? '').isNotEmpty;
+    final hasLabel = labels[pkg] != pkg;
+    return !hasIcon || !hasLabel;
+  }).toList();
 
   /// Clears disk cache and resets in-memory icon/label state.
   Future<void> clearCache() async {
@@ -186,6 +189,19 @@ class AppIconController extends ChangeNotifier {
   /// Cancel any in-flight strategy run.
   void cancel() {
     _runToken++;
+  }
+
+  /// The label to show for [pkg]: its known label, or the package name.
+  String labelFor(String pkg) {
+    final label = labels[pkg];
+    return label != null && label.isNotEmpty ? label : pkg;
+  }
+
+  /// The cached icon for [pkg], or null when there is none (not fetched yet
+  /// or looked up without a result).
+  File? iconFor(String pkg) {
+    final icon = icons[pkg];
+    return icon != null && icon.path.isNotEmpty ? icon : null;
   }
 
   /// Looks up [packageName] in the local hardcoded dictionary.
@@ -227,16 +243,16 @@ class AppIconController extends ChangeNotifier {
       _applySettings(appDrawerSettings.copyWith(includeSystemApps: value));
 
   void toggleScriptsCollapsed() => _applySettings(
-        appDrawerSettings.copyWith(
-          scriptsCollapsed: !appDrawerSettings.scriptsCollapsed,
-        ),
-      );
+    appDrawerSettings.copyWith(
+      scriptsCollapsed: !appDrawerSettings.scriptsCollapsed,
+    ),
+  );
 
   void toggleOtherCollapsed() => _applySettings(
-        appDrawerSettings.copyWith(
-          otherCollapsed: !appDrawerSettings.otherCollapsed,
-        ),
-      );
+    appDrawerSettings.copyWith(
+      otherCollapsed: !appDrawerSettings.otherCollapsed,
+    ),
+  );
 
   /// Toggle the collapsed state of the group at [index].
   void toggleGroupCollapsed(int index) {
@@ -261,6 +277,20 @@ class AppIconController extends ChangeNotifier {
   bool isFavorite(String packageName) =>
       appDrawerSettings.favorites.contains(packageName);
 
+  // ── Hidden apps ──────────────────────────────────────────────────────────
+
+  /// Hide or unhide a package. Pins and groups are kept, so unhiding puts
+  /// the app back where it was.
+  void toggleHidden(String packageName) {
+    final hidden = appDrawerSettings.hiddenApps.contains(packageName)
+        ? appDrawerSettings.hiddenApps.where((p) => p != packageName).toList()
+        : [...appDrawerSettings.hiddenApps, packageName];
+    _applySettings(appDrawerSettings.copyWith(hiddenApps: hidden));
+  }
+
+  bool isHidden(String packageName) =>
+      appDrawerSettings.hiddenApps.contains(packageName);
+
   // ── Group management ─────────────────────────────────────────────────────
 
   /// Create a new empty group with [name].
@@ -277,11 +307,38 @@ class AppIconController extends ChangeNotifier {
     _applySettings(appDrawerSettings.copyWith(groups: groups));
   }
 
-  /// Delete group at [index]. Apps in it become ungrouped.
-  void deleteGroup(int index) {
-    if (index < 0 || index >= appDrawerSettings.groups.length) return;
-    final groups = [...appDrawerSettings.groups]..removeAt(index);
+  /// Delete group at [index]. Apps in it become ungrouped. Returns the removed
+  /// group so it can be put back with [restoreGroup].
+  AppGroup? deleteGroup(int index) {
+    if (index < 0 || index >= appDrawerSettings.groups.length) return null;
+    final groups = [...appDrawerSettings.groups];
+    final removed = groups.removeAt(index);
     _applySettings(appDrawerSettings.copyWith(groups: groups));
+    return removed;
+  }
+
+  /// Put a deleted [group] back at [index]. Apps moved into another group
+  /// since the delete stay there, so no app ends up in two groups.
+  void restoreGroup(int index, AppGroup group) {
+    final groups = [...appDrawerSettings.groups];
+    final items = group.items.where((p) => groupIndexOf(p) < 0).toList();
+    groups.insert(index.clamp(0, groups.length), group.copyWith(items: items));
+    _applySettings(appDrawerSettings.copyWith(groups: groups));
+  }
+
+  /// Why [name] cannot be used for a group, or null when it can. Names are
+  /// compared trimmed and case-insensitively; [ignoreIndex] is the group being
+  /// renamed, so keeping its own name is allowed.
+  String? groupNameError(String name, {int? ignoreIndex}) {
+    final wanted = name.trim().toLowerCase();
+    if (wanted.isEmpty) return 'Name is required';
+    final groups = appDrawerSettings.groups;
+    for (var i = 0; i < groups.length; i++) {
+      if (i != ignoreIndex && groups[i].name.trim().toLowerCase() == wanted) {
+        return 'Name already used';
+      }
+    }
+    return null;
   }
 
   /// Move group from [oldIndex] to [newIndex].
@@ -325,26 +382,41 @@ class AppIconController extends ChangeNotifier {
   }
 
   void _autoCreateGroups(Map<String, String> categories) {
-    final grouped = <String, List<String>>{};
-    for (final entry in categories.entries) {
-      if (labels.containsKey(entry.key)) {
-        grouped.putIfAbsent(entry.value, () => []).add(entry.key);
+    _applySettings(
+      appDrawerSettings.copyWith(
+        groups: mergeCategoryGroups(
+          appDrawerSettings.groups,
+          categories,
+          labels.keys.toSet(),
+        ),
+      ),
+    );
+  }
+
+  /// [groups] with each app of [onDevice] that no group holds yet added to
+  /// the group named after its Android category (from [categories]); a missing
+  /// category group is created at the end. Existing groups keep their order,
+  /// contents and the user's edits.
+  static List<AppGroup> mergeCategoryGroups(
+    List<AppGroup> groups,
+    Map<String, String> categories,
+    Set<String> onDevice,
+  ) {
+    final grouped = {for (final g in groups) ...g.items};
+    final added = <String, List<String>>{};
+    for (final MapEntry(key: pkg, value: category) in categories.entries) {
+      if (onDevice.contains(pkg) && !grouped.contains(pkg)) {
+        added.putIfAbsent(category, () => []).add(pkg);
       }
     }
-
-    final retained =
-        appDrawerSettings.groups.where((g) => !g.isAutoGenerated).toList();
-    final autoGenerated = [
-      for (final entry in grouped.entries)
-        AppGroup(
-          name: entry.key,
-          items: entry.value,
-          isAutoGenerated: true,
-        ),
+    return [
+      for (final g in groups)
+        added.containsKey(g.name)
+            ? g.copyWith(items: [...g.items, ...added.remove(g.name)!])
+            : g,
+      for (final MapEntry(key: name, value: items) in added.entries)
+        AppGroup(name: name, items: items, isAutoGenerated: true),
     ];
-    _applySettings(
-      appDrawerSettings.copyWith(groups: [...retained, ...autoGenerated]),
-    );
   }
 
   Future<void> _runStrategy(
@@ -362,7 +434,9 @@ class AppIconController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final strategy = _buildStrategy(helperApkAutoInstall: helperApkAutoInstall);
+      final strategy = _buildStrategy(
+        helperApkAutoInstall: helperApkAutoInstall,
+      );
 
       await strategy.fetchAll(
         deviceId: currentDeviceId!,
@@ -395,10 +469,18 @@ class AppIconController extends ChangeNotifier {
         },
       );
     } on UnimplementedError catch (e) {
-      LogService.error('AppIconController/_runStrategy', 'Strategy not implemented', err: e);
+      LogService.error(
+        'AppIconController/_runStrategy',
+        'Strategy not implemented',
+        err: e,
+      );
       return;
     } catch (e, st) {
-      LogService.error('AppIconController/_runStrategy', 'Strategy error', err: '$e\n$st');
+      LogService.error(
+        'AppIconController/_runStrategy',
+        'Strategy error',
+        err: '$e\n$st',
+      );
       onError?.call(e.toString());
       return;
     } finally {

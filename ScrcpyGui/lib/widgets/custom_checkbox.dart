@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 import '../theme/app_constants.dart';
 import '../theme/app_theme_colors.dart';
+import 'disabled_fade.dart';
 
 /// A customized checkbox with label and consistent styling.
 ///
@@ -34,6 +35,11 @@ class CustomCheckbox extends StatelessWidget {
   /// Optional tooltip message displayed on hover
   final String? tooltip;
 
+  /// Why the input is disabled; non-null greys it out and leads its tooltip.
+  final String? disabledReason;
+
+  bool get enabled => disabledReason == null;
+
   /// Creates a custom checkbox.
   ///
   /// The [label], [value], and [onChanged] parameters are required.
@@ -44,67 +50,79 @@ class CustomCheckbox extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.tooltip,
+    this.disabledReason,
   });
 
   @override
   Widget build(BuildContext context) {
     final textColor = context.appTextSecondary;
-    final checkbox = SizedBox(
-      height: kRowHeight - 2, // slightly shorter than text input
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: () => onChanged(!value),
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: kRowHorizontalPadding,
-          ),
-          decoration: BoxDecoration(
-            color: context.appInputFill,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: value
-                  ? context.appPrimary
-                  : textColor.withValues(alpha: 0.3),
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Text(
+    // A ticked but disabled option is not applied, so its active look is
+    // dimmed while still hinting that the choice is remembered.
+    final activeAlpha = enabled ? 1.0 : 0.5;
+    final checkbox = DisabledFade(
+      enabled: enabled,
+      child: SizedBox(
+        height: kRowHeight,
+        // Drawn with the same InputDecorator as the text fields so the outline
+        // lines up exactly with them in a shared row.
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: enabled ? () => onChanged(!value) : null,
+          child: InputDecorator(
+            isEmpty: true,
+            decoration: context
+                .fieldDecoration(
                   label,
-                  style: TextStyle(
-                    color: value ? context.appTextPrimary : textColor,
+                  suffix: Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: SizedBox(
+                      width: kCheckboxSize,
+                      height: kCheckboxSize,
+                      child: Checkbox(
+                        value: value,
+                        onChanged: enabled
+                            ? (val) => onChanged(val ?? false)
+                            : null,
+                        activeColor: context.appPrimary,
+                        checkColor: context.appOnPrimary,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: const VisualDensity(
+                          vertical: -4,
+                          horizontal: -4,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+                .copyWith(
+                  floatingLabelBehavior: FloatingLabelBehavior.never,
+                  labelStyle: TextStyle(
+                    color: value
+                        ? context.appTextPrimary.withValues(alpha: activeAlpha)
+                        : textColor,
                     fontSize: kFontSize,
                     fontWeight: FontWeight.w500,
                   ),
+                  enabledBorder: value
+                      ? OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(
+                            color: context.appPrimary.withValues(
+                              alpha: activeAlpha,
+                            ),
+                          ),
+                        )
+                      : null,
                 ),
-              ),
-              SizedBox(
-                width: kCheckboxSize,
-                height: kCheckboxSize,
-                child: Checkbox(
-                  value: value,
-                  onChanged: (val) => onChanged(val ?? false),
-                  activeColor: context.appPrimary,
-                  checkColor: context.appOnPrimary,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  visualDensity: const VisualDensity(
-                    vertical: -4,
-                    horizontal: -4,
-                  ),
-                ),
-              ),
-            ],
           ),
         ),
       ),
     );
 
-    if (tooltip != null) {
-      return Tooltip(message: tooltip!, child: checkbox);
-    }
-
-    return checkbox;
+    return OptionTooltip(
+      message: tooltip,
+      disabledReason: disabledReason,
+      child: checkbox,
+    );
   }
 }

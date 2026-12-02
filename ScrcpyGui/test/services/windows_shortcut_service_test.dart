@@ -98,4 +98,48 @@ void main() {
       expect(script, contains(r'$lnk.Save()'));
     });
   });
+
+  group('WindowsShortcutService.shortcutTarget', () {
+    // A bare "scrcpy" target is pinned to its full path when Windows saves
+    // the .lnk, and WinGet puts the version in that path, so an upgrade
+    // would break the shortcut. cmd.exe resolves scrcpy from PATH each time.
+    test('runs a PATH scrcpy through cmd.exe', () {
+      final target = WindowsShortcutService.shortcutTarget(
+        'scrcpy --serial=abc --start-app=com.example',
+      );
+
+      expect(target.exe, 'cmd.exe');
+      expect(target.args, '/c scrcpy --serial=abc --start-app=com.example');
+      expect(target.viaCmd, isTrue);
+    });
+
+    test('keeps the full path of a configured scrcpy folder', () {
+      final target = WindowsShortcutService.shortcutTarget(
+        r'"C:\Program Files\scrcpy\scrcpy.exe" --start-app=com.example',
+      );
+
+      expect(target.exe, r'C:\Program Files\scrcpy\scrcpy.exe');
+      expect(target.args, '--start-app=com.example');
+      expect(target.viaCmd, isFalse);
+    });
+  });
+
+  test('a cmd.exe shortcut starts minimized', () {
+    final script = WindowsShortcutService.buildShortcutScript(
+      safeName: 'MyApp',
+      target: 'cmd.exe',
+      args: '/c scrcpy',
+      minimized: true,
+    );
+
+    expect(script, contains(r'$lnk.WindowStyle = 7'));
+    expect(
+      WindowsShortcutService.buildShortcutScript(
+        safeName: 'MyApp',
+        target: 'scrcpy.exe',
+        args: '',
+      ),
+      isNot(contains('WindowStyle')),
+    );
+  });
 }

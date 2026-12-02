@@ -25,7 +25,6 @@ class LogEntry {
 /// Singleton logging service.
 ///
 /// Logging is off by default. Enable via Settings → "Enable logging".
-/// File logging is a secondary toggle, also off by default.
 ///
 /// Usage:
 ///   LogService.info('CommandExecutor/executeCommand', 'Running: $cmd');
@@ -87,10 +86,27 @@ class LogService extends ChangeNotifier {
     _instance._log(LogLevel.error, source, full);
   }
 
-  static void clear() {
+  /// Clears the live session and returns what was removed, for [restore].
+  static List<LogEntry> clear() {
+    final removed = List<LogEntry>.of(_instance._entries);
     _instance._entries.clear();
     _instance.notifyListeners();
+    return removed;
   }
+
+  /// Puts entries removed by [clear] back in front of anything logged since,
+  /// keeping the newest [_maxEntries].
+  static void restore(List<LogEntry> removed) {
+    final entries = _instance._entries..insertAll(0, removed);
+    if (entries.length > _maxEntries) {
+      entries.removeRange(0, entries.length - _maxEntries);
+    }
+    _instance.notifyListeners();
+  }
+
+  /// [entries] as the lines written to the log file.
+  static String formatEntries(List<LogEntry> entries) =>
+      entries.map(_format).join('\n');
 
   /// Toggle logging on/off live. Caller handles persistence.
   static Future<void> setLoggingEnabled(bool enabled) async {
@@ -142,7 +158,7 @@ class LogService extends ChangeNotifier {
     );
   }
 
-  String _format(LogEntry e) {
+  static String _format(LogEntry e) {
     final ts = e.timestamp.toIso8601String().replaceFirst('T', ' ').substring(0, 23);
     final level = e.level.name.toUpperCase().padRight(7);
     return '$ts [$level] ${e.source}: ${e.message}';

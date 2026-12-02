@@ -6,24 +6,36 @@
 /// This is the only execution file that may import Flutter.
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../services/adb_service.dart';
 import '../services/commands_service.dart';
+import '../services/device_manager_service.dart';
 import '../services/log_service.dart';
+import '../services/scrcpy_process_service.dart';
 import '../services/settings_service.dart';
 import '../services/shell_runner.dart';
 import '../theme/app_theme_colors.dart';
 import '../widgets/app_snackbar.dart';
+import '../theme/app_constants.dart';
 
 class CommandExecutor {
+  /// Completes once the latest inline run's exit has been reported, so tests
+  /// can wait for the real exit instead of a fixed delay.
+  @visibleForTesting
+  static Future<void>? lastExitReport;
+
   /// Universal entry point for running any shell command string.
   ///
   /// Respects the [SettingsService.currentSettings.openCmdWindows] setting:
   /// - true  → opens in a new terminal window
-  /// - false → runs inline and shows output dialog
+  /// - false → starts inline and returns once the process has started;
+  ///   a non-zero exit later opens the output dialog as a failure, a zero
+  ///   exit only logs the output
   ///
   /// Only tracks scrcpy commands in [CommandsService] history.
   /// All snackbar/dialog feedback is handled here; callers show nothing.
@@ -31,15 +43,25 @@ class CommandExecutor {
   /// [forceNewTerminal] always opens a new terminal window regardless of the
   /// `openCmdWindows` setting, for commands that need an interactive
   /// terminal (e.g. installers prompting for a sudo password).
+  ///
+  /// [showOutputOnSuccess] is for commands run only to read their output
+  /// (`adb devices`, `scrcpy --version`): the inline run waits for the exit
+  /// and shows the output of a successful run too.
   static Future<void> executeCommand(
     BuildContext context,
     String command, {
     String source = 'unknown',
     bool forceNewTerminal = false,
+    bool showOutputOnSuccess = false,
   }) async {
-    LogService.info('CommandExecutor/executeCommand',
-        'source=$source cmd=${LogService.sanitizeMessage(command)}');
+    LogService.info(
+      'CommandExecutor/executeCommand',
+      'source=$source cmd=${LogService.sanitizeMessage(command)}',
+    );
     if (!context.mounted) return;
+    // A mirror session can outlive the page that started it, so the exit
+    // report goes through the root navigator instead of [context].
+    final navigator = Navigator.of(context, rootNavigator: true);
     showAppSnackBar(
       context,
       'Running command...',
@@ -59,7 +81,8 @@ class CommandExecutor {
       await CommandsService().trackCommandExecution(command);
     }
 
-    final openInNewWindow = forceNewTerminal ||
+    final openInNewWindow =
+        forceNewTerminal ||
         (SettingsService.currentSettings?.openCmdWindows ?? false);
 
     if (openInNewWindow) {
@@ -76,47 +99,137 @@ class CommandExecutor {
         clearFirst: true,
       );
     } else {
-      final result = await ShellRunner.runCommandCaptured(command);
-
-      // Route stderr / a non-zero exit into the Logs page. Previously only
-      // stdout was kept, so scrcpy's own errors (written to stderr, e.g. an
-      // Android 11 audio-capture failure) vanished with nothing to diagnose.
-      final loggedCmd = LogService.sanitizeMessage(command);
-      if (result.exitCode != 0) {
+      final Future<({String stdout, String stderr, int exitCode})> done;
+      try {
+        // scrcpy prints this with no usable device and then never exits.
+        done = await ShellRunner.startCaptured(
+          withoutPauseOnExit(command),
+          fatalStderr: 'Server connection failed',
+        );
+      } catch (e) {
         LogService.error(
           'CommandExecutor/executeCommand',
-          'Command exited ${result.exitCode}: $loggedCmd'
-          '${result.stderr.isNotEmpty ? '\n${result.stderr}' : ''}',
+          'Could not start ${LogService.sanitizeMessage(command)}: $e',
         );
-      } else if (result.stderr.isNotEmpty) {
-        LogService.warning(
-          'CommandExecutor/executeCommand',
-          'stderr from $loggedCmd:\n${result.stderr}',
-        );
-      }
-
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).clearSnackBars();
-
-      // Prefer stdout in the dialog, but fall back to stderr so a stderr-only
-      // failure shows the real reason instead of a blank "Failed" snackbar.
-      final output = result.stdout.isNotEmpty ? result.stdout : result.stderr;
-      if (output.isNotEmpty) {
-        _showOutputDialog(context, command, output);
-      } else {
+        if (!context.mounted) return;
         showAppSnackBar(
           context,
-          'Failed to run command: $command',
+          'Could not start command: $e',
           type: AppSnackBarType.error,
+          clearFirst: true,
+        );
+        return;
+      }
+
+      final finished = done.then(
+        (result) =>
+            _reportExit(navigator, command, result, showOutputOnSuccess),
+      );
+      lastExitReport = finished;
+      if (showOutputOnSuccess) {
+        await finished;
+        return;
+      }
+      if (context.mounted) {
+        showAppSnackBar(
+          context,
+          'Started',
+          type: AppSnackBarType.success,
+          duration: const Duration(seconds: 2),
+          clearFirst: true,
         );
       }
+      unawaited(finished);
+    }
+  }
+
+  /// Runs [command] through [executeCommand] unless the selected device
+  /// cannot take it (none connected, unauthorized, offline) or [conflict]
+  /// is set; then shows the reason as an error snackbar, calls [onBlocked]
+  /// with it and returns false.
+  static Future<bool> runOnSelectedDevice(
+    BuildContext context,
+    String command, {
+    required String source,
+    String? conflict,
+    void Function(String reason)? onBlocked,
+  }) async {
+    final devices = context.read<DeviceManagerService>();
+    final blocked =
+        devices.runBlockedReason(devices.selectedDevice, command) ?? conflict;
+    if (blocked != null) {
+      onBlocked?.call(blocked);
+      showAppSnackBar(context, blocked, type: AppSnackBarType.error);
+      return false;
+    }
+    await executeCommand(context, command, source: source);
+    return true;
+  }
+
+  /// Drops every `--pause-on-exit` token (bare or with `=value`) outside
+  /// double quotes. An inline run has no console, so scrcpy would wait
+  /// forever on "Press Enter to continue..." and never exit.
+  @visibleForTesting
+  static String withoutPauseOnExit(String command) => command.replaceAllMapped(
+    RegExp(r'"(?:\\"|[^"])*"|\s+--pause-on-exit(?:=\S*)?(?=\s|$)'),
+    (m) {
+      final match = m[0] ?? '';
+      return match.startsWith('"') ? match : '';
+    },
+  );
+
+  /// Logs how an inline command ended. Success is decided by the exit code:
+  /// a non-zero exit opens the output dialog as a failure; a zero exit shows
+  /// nothing unless [showOutputOnSuccess].
+  static void _reportExit(
+    NavigatorState navigator,
+    String command,
+    ({String stdout, String stderr, int exitCode}) result,
+    bool showOutputOnSuccess,
+  ) {
+    final loggedCmd = LogService.sanitizeMessage(command);
+    final failed = result.exitCode != 0;
+    // scrcpy writes its own errors (e.g. an Android 11 audio-capture
+    // failure) to stderr, so a failure shows both streams.
+    final output = failed
+        ? [result.stdout, result.stderr].where((s) => s.isNotEmpty).join('\n')
+        : result.stdout.isNotEmpty
+        ? result.stdout
+        : result.stderr;
+    if (failed) {
+      LogService.error(
+        'CommandExecutor/executeCommand',
+        'Command exited ${result.exitCode}: $loggedCmd'
+            '${result.stderr.isNotEmpty ? '\n${result.stderr}' : ''}',
+      );
+    } else if (output.isNotEmpty) {
+      LogService.info(
+        'CommandExecutor/executeCommand',
+        'Output from $loggedCmd:\n$output',
+      );
+    }
+
+    if (!navigator.mounted) return;
+    final context = navigator.context;
+    if (failed && ScrcpyProcessService.exitFollowsUserKill(DateTime.now())) {
+      return;
+    }
+    if (failed) {
+      _showOutputDialog(
+        context,
+        'Command failed (exit code ${result.exitCode}): $command',
+        output,
+      );
+    } else if (showOutputOnSuccess) {
+      ScaffoldMessenger.of(context).clearSnackBars();
+      _showOutputDialog(context, 'Output for: $command', output);
     }
   }
 
   /// Shows a scrollable output dialog for inline command results.
   static void _showOutputDialog(
     BuildContext context,
-    String command,
+    String title,
     String output,
   ) {
     showDialog<void>(
@@ -128,15 +241,14 @@ class CommandExecutor {
           fontSize: 20,
           fontWeight: FontWeight.w500,
         ),
-        title: Text('Output for: $command'),
+        title: Text(title),
         content: SizedBox(
           width: 600,
           height: 400,
           child: SingleChildScrollView(
             child: SelectableText(
               output.isNotEmpty ? output : 'No output received.',
-              style: TextStyle(
-                fontFamily: 'monospace',
+              style: kMonoStyle.copyWith(
                 fontSize: 13,
                 color: dialogContext.appTextPrimary,
               ),
@@ -145,9 +257,11 @@ class CommandExecutor {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child:
-                Text('Close', style: TextStyle(color: dialogContext.appPrimary)),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(
+              'Close',
+              style: TextStyle(color: dialogContext.appPrimary),
+            ),
           ),
         ],
       ),
@@ -299,7 +413,10 @@ class CommandExecutor {
       );
     } catch (e) {
       LogService.error(
-          'CommandExecutor/generateScript', 'Failed to save script', err: e);
+        'CommandExecutor/generateScript',
+        'Failed to save script',
+        err: e,
+      );
       if (!context.mounted) return;
       showAppSnackBar(
         context,

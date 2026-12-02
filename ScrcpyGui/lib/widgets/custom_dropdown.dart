@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import '../theme/app_constants.dart';
 import '../theme/app_theme_colors.dart';
 
 /// A customized dropdown selector with consistent styling and behavior.
@@ -16,7 +17,6 @@ import '../theme/app_theme_colors.dart';
 /// - Optional hint text for empty state
 /// - Full horizontal expansion with isExpanded
 /// - Custom styling matching app theme
-/// - Optional check icon display
 ///
 /// Example:
 /// ```dart
@@ -41,63 +41,59 @@ class CustomDropdown extends StatelessWidget {
   /// Callback invoked when selection changes
   final Function(String?) onChanged;
 
-  /// Whether to show a check icon for selected item
-  final bool showCheckIcon;
-
   /// Optional placeholder text shown when no value is selected
   final String? hint;
 
   /// Creates a custom dropdown.
   ///
   /// The [label], [value], [items], and [onChanged] parameters are required.
-  /// The [showCheckIcon] defaults to false, and [hint] is optional.
+  /// [hint] is optional.
   const CustomDropdown({
     super.key,
     required this.label,
     required this.value,
     required this.items,
     required this.onChanged,
-    this.showCheckIcon = false,
     this.hint,
   });
 
   @override
   Widget build(BuildContext context) {
     final textColor = context.appTextSecondary;
-    return DropdownButtonFormField<String>(
-      initialValue: items.contains(value) ? value : null, // prevents assertion
-      onChanged: onChanged,
-      isExpanded: true, // ✅ makes dropdown take all available horizontal space
-      dropdownColor: context.appSurface,
-      borderRadius: BorderRadius.circular(8),
-      icon: Transform.translate(
-        offset: const Offset(3, 0),
-        child: Icon(Icons.arrow_drop_down, color: context.appTextPrimary),
-      ),
-      style: TextStyle(color: textColor, fontSize: 14, fontWeight: FontWeight.w500),
-      hint: hint != null
-          ? Text(
-              hint!,
-              style: TextStyle(color: textColor.withValues(alpha: 0.7), fontWeight: FontWeight.w500),
-            )
-          : null,
-      decoration: InputDecoration(
-        filled: true,
-        fillColor: context.appInputFill,
-        labelText: label,
-        floatingLabelBehavior: FloatingLabelBehavior.auto,
-        labelStyle: TextStyle(color: textColor, fontSize: 13, fontWeight: FontWeight.w500),
-        floatingLabelStyle: TextStyle(color: context.appPrimary, fontSize: 12, fontWeight: FontWeight.w500),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 16,
+    return SizedBox(
+      height: kRowHeight,
+      child: DropdownButtonFormField<String>(
+        initialValue: items.contains(value)
+            ? value
+            : null, // prevents assertion
+        onChanged: onChanged,
+        isExpanded:
+            true, // ✅ makes dropdown take all available horizontal space
+        dropdownColor: context.appSurface,
+        borderRadius: BorderRadius.circular(8),
+        icon: Transform.translate(
+          offset: const Offset(3, 0),
+          child: Icon(Icons.arrow_drop_down, color: context.appTextPrimary),
         ),
+        style: TextStyle(
+          color: context.appTextPrimary,
+          fontSize: kFontSize,
+          fontWeight: FontWeight.w500,
+        ),
+        hint: hint != null
+            ? Text(
+                hint!,
+                style: TextStyle(color: textColor, fontWeight: FontWeight.w500),
+              )
+            : null,
+        decoration: context.fieldDecoration(label),
+        items: items
+            .map(
+              (item) =>
+                  DropdownMenuItem<String>(value: item, child: Text(item)),
+            )
+            .toList(),
       ),
-      items: items
-          .map(
-            (item) => DropdownMenuItem<String>(value: item, child: Text(item)),
-          )
-          .toList(),
     );
   }
 }

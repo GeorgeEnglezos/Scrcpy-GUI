@@ -46,6 +46,29 @@ class UpdateService {
     this.stableInfo,
   });
 
+  /// Whether the stable update banner should show, given the version the
+  /// user chose to skip ('' when none).
+  bool shouldOffer(String skippedVersion) =>
+      hasUpdate && latestVersion != skippedVersion;
+
+  /// The newest release on the user's own channel, or null. Nightly builds
+  /// are offered only to nightly users; a newer stable is offered to both.
+  ReleaseInfo? get channelUpdate {
+    if (currentVersion.contains('nightly') && hasNightlyUpdate) {
+      return nightlyInfo;
+    }
+    return hasUpdate ? stableInfo : null;
+  }
+
+  /// The release for the Resources page banner. With the startup check on,
+  /// a stable update already has the app-wide banner, so only a nightly is
+  /// shown there.
+  ReleaseInfo? resourcesBannerRelease({required bool startupCheckOn}) {
+    final release = channelUpdate;
+    if (startupCheckOn && release == stableInfo) return null;
+    return release;
+  }
+
   static Future<UpdateService>? _sessionCheck;
 
   /// Fetches releases from GitHub and compares them with the local version.

@@ -12,6 +12,8 @@ import '../../services/icon_fetch_strategy.dart';
 import '../../services/log_service.dart';
 import '../../theme/app_theme_colors.dart';
 import '../../widgets/app_snackbar.dart';
+import '../../widgets/custom_dropdown.dart';
+import '../../widgets/icon_fetch_method_picker.dart';
 import 'app_drawer_tiles.dart';
 
 /// Creates a new group; when [movePackage] is given, moves that package into
@@ -21,13 +23,13 @@ Future<void> showCreateGroupDialog(
   AppIconController controller, {
   String? movePackage,
 }) async {
-  final nameController = TextEditingController();
   await showDialog(
     context: context,
-    builder: (ctx) {
-      void submit() {
-        final name = nameController.text.trim();
-        if (name.isEmpty) return;
+    builder: (ctx) => _GroupNameDialog(
+      title: 'New Group',
+      actionLabel: 'Create',
+      validate: controller.groupNameError,
+      onSubmit: (name) {
         controller.createGroup(name);
         if (movePackage != null) {
           controller.moveToGroup(
@@ -35,42 +37,9 @@ Future<void> showCreateGroupDialog(
             controller.appDrawerSettings.groups.length - 1,
           );
         }
-        Navigator.pop(ctx);
-      }
-
-      return AlertDialog(
-        backgroundColor: ctx.appSurface,
-        title: Text(
-          'New Group',
-          style: TextStyle(color: ctx.appTextPrimary),
-        ),
-        content: TextField(
-          controller: nameController,
-          autofocus: true,
-          style: TextStyle(color: ctx.appTextPrimary),
-          decoration: InputDecoration(
-            hintText: 'Group name',
-            hintStyle: TextStyle(color: ctx.appTextSecondary),
-          ),
-          onSubmitted: (_) => submit(),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              'Cancel',
-              style: TextStyle(color: ctx.appTextSecondary),
-            ),
-          ),
-          TextButton(
-            onPressed: submit,
-            child: Text('Create', style: TextStyle(color: context.appPrimary)),
-          ),
-        ],
-      );
-    },
+      },
+    ),
   );
-  nameController.dispose();
 }
 
 /// Renames the group at [index]; [setDialogState] refreshes the caller's
@@ -81,53 +50,126 @@ Future<void> showRenameGroupDialog(
   int index,
   void Function(void Function()) setDialogState,
 ) async {
-  final nameController = TextEditingController(
-    text: controller.appDrawerSettings.groups[index].name,
-  );
   await showDialog(
     context: context,
-    builder: (ctx) {
-      void submit() {
-        final name = nameController.text.trim();
-        if (name.isEmpty) return;
+    builder: (ctx) => _GroupNameDialog(
+      title: 'Rename Group',
+      actionLabel: 'Rename',
+      initialName: controller.appDrawerSettings.groups[index].name,
+      validate: (name) => controller.groupNameError(name, ignoreIndex: index),
+      onSubmit: (name) {
         controller.renameGroup(index, name);
         setDialogState(() {});
-        Navigator.pop(ctx);
-      }
+      },
+    ),
+  );
+}
 
-      return AlertDialog(
-        backgroundColor: ctx.appSurface,
-        title: Text(
-          'Rename Group',
-          style: TextStyle(color: ctx.appTextPrimary),
+/// Name prompt shared by Create and Rename. Keeps itself open and shows the
+/// reason inline while [validate] rejects the name.
+class _GroupNameDialog extends StatefulWidget {
+  final String title;
+  final String actionLabel;
+  final String initialName;
+  final String? Function(String name) validate;
+  final void Function(String name) onSubmit;
+
+  const _GroupNameDialog({
+    required this.title,
+    required this.actionLabel,
+    this.initialName = '',
+    required this.validate,
+    required this.onSubmit,
+  });
+
+  @override
+  State<_GroupNameDialog> createState() => _GroupNameDialogState();
+}
+
+class _GroupNameDialogState extends State<_GroupNameDialog> {
+  // Owned here, not by the caller: the close animation still builds the
+  // field after showDialog returns.
+  late final TextEditingController _name = TextEditingController(
+    text: widget.initialName,
+  );
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _name.text.trim();
+    final error = widget.validate(name);
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    widget.onSubmit(name);
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: context.appSurface,
+      title: Text(
+        widget.title,
+        style: TextStyle(color: context.appTextPrimary),
+      ),
+      content: TextField(
+        controller: _name,
+        autofocus: true,
+        style: TextStyle(color: context.appTextPrimary),
+        decoration: InputDecoration(
+          hintText: 'Group name',
+          hintStyle: TextStyle(color: context.appTextSecondary),
+          errorText: _error,
         ),
-        content: TextField(
-          controller: nameController,
-          autofocus: true,
-          style: TextStyle(color: ctx.appTextPrimary),
-          decoration: InputDecoration(
-            hintText: 'Group name',
-            hintStyle: TextStyle(color: ctx.appTextSecondary),
+        onChanged: (_) {
+          if (_error != null) setState(() => _error = null);
+        },
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(
+            'Cancel',
+            style: TextStyle(color: context.appTextSecondary),
           ),
-          onSubmitted: (_) => submit(),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              'Cancel',
-              style: TextStyle(color: ctx.appTextSecondary),
-            ),
-          ),
-          TextButton(
-            onPressed: submit,
-            child: Text('Rename', style: TextStyle(color: context.appPrimary)),
-          ),
-        ],
-      );
+        ElevatedButton(onPressed: _submit, child: Text(widget.actionLabel)),
+      ],
+    );
+  }
+}
+
+/// Deletes the group at [index] and offers Undo, which puts it back with its
+/// apps at the same position. [onChanged] refreshes a caller that does not
+/// listen to [controller] (the Manage Groups dialog).
+void deleteGroupWithUndo(
+  BuildContext context,
+  AppIconController controller,
+  int index, {
+  VoidCallback? onChanged,
+}) {
+  final removed = controller.deleteGroup(index);
+  if (removed == null) return;
+  onChanged?.call();
+  showAppSnackBar(
+    context,
+    'Group "${removed.name}" deleted',
+    duration: const Duration(seconds: 5),
+    clearFirst: true,
+    actionLabel: 'Undo',
+    onAction: () {
+      controller.restoreGroup(index, removed);
+      onChanged?.call();
     },
   );
-  nameController.dispose();
 }
 
 void showManageGroupsDialog(
@@ -147,205 +189,227 @@ void showManageGroupsDialog(
               const SizedBox(width: 8),
               Text(
                 'Manage Groups',
-                style: TextStyle(color: ctx.appTextPrimary, fontSize: 18),
+                style: TextStyle(color: ctx.appTextPrimary, fontSize: 16),
               ),
             ],
           ),
           content: SizedBox(
             width: 400,
             height: 400,
-            child: Column(
-              children: [
-                Expanded(
-                  child: groups.isEmpty
-                      ? Center(
-                          child: Text(
-                            'No groups yet. Create one below.',
-                            style: TextStyle(
-                              color: ctx.appTextSecondary,
-                              fontSize: 13,
-                            ),
-                          ),
-                        )
-                      : ListView.builder(
-                          itemCount: groups.length,
-                          itemBuilder: (ctx, index) {
-                            final group = groups[index];
-                            return Container(
-                              margin: const EdgeInsets.only(bottom: 8),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
+            // Own messenger so the Undo snackbar shows inside the dialog,
+            // where it can be tapped, not under the modal barrier.
+            child: ScaffoldMessenger(
+              child: Scaffold(
+                backgroundColor: Colors.transparent,
+                body: Column(
+                  children: [
+                    Expanded(
+                      child: groups.isEmpty
+                          ? Center(
+                              child: Text(
+                                'No groups yet. Create one below.',
+                                style: TextStyle(
+                                  color: ctx.appTextSecondary,
+                                  fontSize: 13,
+                                ),
                               ),
-                              decoration: BoxDecoration(
-                                color: ctx.appBackground,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: ctx.appDivider),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.folder,
-                                    size: 20,
-                                    color: context.appPrimary,
+                            )
+                          : ListView.builder(
+                              itemCount: groups.length,
+                              itemBuilder: (ctx, index) {
+                                final group = groups[index];
+                                return Container(
+                                  margin: const EdgeInsets.only(bottom: 8),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
                                   ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: InkWell(
-                                      onTap: () => showRenameGroupDialog(
-                                        context,
-                                        controller,
-                                        index,
-                                        setDialogState,
+                                  decoration: BoxDecoration(
+                                    color: ctx.appBackground,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: ctx.appDivider),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.folder,
+                                        size: 20,
+                                        color: context.appPrimary,
                                       ),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              group.name,
-                                              style: TextStyle(
-                                                color: ctx.appTextPrimary,
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: InkWell(
+                                          onTap: () => showRenameGroupDialog(
+                                            context,
+                                            controller,
+                                            index,
+                                            setDialogState,
                                           ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            '(${group.items.length})',
-                                            style: TextStyle(
-                                              color: ctx.appTextSecondary,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                          if (group.isAutoGenerated) ...[
-                                            const SizedBox(width: 4),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 6,
-                                                    vertical: 2,
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  group.name,
+                                                  style: TextStyle(
+                                                    color: ctx.appTextPrimary,
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w500,
                                                   ),
-                                              decoration: BoxDecoration(
-                                                color: context.appPrimary
-                                                    .withValues(alpha: 0.15),
-                                                borderRadius:
-                                                    BorderRadius.circular(4),
-                                              ),
-                                              child: Text(
-                                                'auto',
-                                                style: TextStyle(
-                                                  color: context.appPrimary,
-                                                  fontSize: 10,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
                                                 ),
                                               ),
-                                            ),
-                                          ],
-                                        ],
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                '(${group.items.length})',
+                                                style: TextStyle(
+                                                  color: ctx.appTextSecondary,
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                              if (group.isAutoGenerated) ...[
+                                                const SizedBox(width: 4),
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 2,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: context.appPrimary
+                                                        .withValues(
+                                                          alpha: 0.15,
+                                                        ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          4,
+                                                        ),
+                                                  ),
+                                                  child: Text(
+                                                    'auto',
+                                                    style: TextStyle(
+                                                      color: context.appPrimary,
+                                                      fontSize: 12,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                        ),
                                       ),
-                                    ),
+                                      IconButton(
+                                        icon: Icon(
+                                          Icons.arrow_upward,
+                                          size: 18,
+                                          color: index > 0
+                                              ? ctx.appTextSecondary
+                                              : ctx.appDivider,
+                                        ),
+                                        tooltip: 'Move Up',
+                                        onPressed: index > 0
+                                            ? () {
+                                                controller.reorderGroup(
+                                                  index,
+                                                  index - 1,
+                                                );
+                                                setDialogState(() {});
+                                              }
+                                            : null,
+                                        splashRadius: 16,
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(
+                                          minWidth: 32,
+                                          minHeight: 32,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: Icon(
+                                          Icons.arrow_downward,
+                                          size: 18,
+                                          color: index < groups.length - 1
+                                              ? ctx.appTextSecondary
+                                              : ctx.appDivider,
+                                        ),
+                                        tooltip: 'Move Down',
+                                        onPressed: index < groups.length - 1
+                                            ? () {
+                                                controller.reorderGroup(
+                                                  index,
+                                                  index + 1,
+                                                );
+                                                setDialogState(() {});
+                                              }
+                                            : null,
+                                        splashRadius: 16,
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(
+                                          minWidth: 32,
+                                          minHeight: 32,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: Icon(
+                                          Icons.delete_outline,
+                                          size: 18,
+                                          color: Colors.red.shade300,
+                                        ),
+                                        tooltip: 'Delete group',
+                                        onPressed: () => deleteGroupWithUndo(
+                                          ctx,
+                                          controller,
+                                          index,
+                                          onChanged: () =>
+                                              setDialogState(() {}),
+                                        ),
+                                        splashRadius: 16,
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(
+                                          minWidth: 32,
+                                          minHeight: 32,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  IconButton(
-                                    icon: Icon(
-                                      Icons.arrow_upward,
-                                      size: 18,
-                                      color: index > 0
-                                          ? ctx.appTextSecondary
-                                          : ctx.appDivider,
-                                    ),
-                                    onPressed: index > 0
-                                        ? () {
-                                            controller.reorderGroup(
-                                              index,
-                                              index - 1,
-                                            );
-                                            setDialogState(() {});
-                                          }
-                                        : null,
-                                    splashRadius: 16,
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(
-                                      minWidth: 32,
-                                      minHeight: 32,
-                                    ),
-                                  ),
-                                  IconButton(
-                                    icon: Icon(
-                                      Icons.arrow_downward,
-                                      size: 18,
-                                      color: index < groups.length - 1
-                                          ? ctx.appTextSecondary
-                                          : ctx.appDivider,
-                                    ),
-                                    onPressed: index < groups.length - 1
-                                        ? () {
-                                            controller.reorderGroup(
-                                              index,
-                                              index + 1,
-                                            );
-                                            setDialogState(() {});
-                                          }
-                                        : null,
-                                    splashRadius: 16,
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(
-                                      minWidth: 32,
-                                      minHeight: 32,
-                                    ),
-                                  ),
-                                  IconButton(
-                                    icon: Icon(
-                                      Icons.delete_outline,
-                                      size: 18,
-                                      color: Colors.red.shade300,
-                                    ),
-                                    onPressed: () {
-                                      controller.deleteGroup(index);
-                                      setDialogState(() {});
-                                    },
-                                    splashRadius: 16,
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(
-                                      minWidth: 32,
-                                      minHeight: 32,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
+                                );
+                              },
+                            ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => showCreateGroupDialog(
+                          context,
+                          controller,
+                        ).then((_) => setDialogState(() {})),
+                        icon: Icon(
+                          Icons.add,
+                          size: 18,
+                          color: context.appPrimary,
                         ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => showCreateGroupDialog(
-                      context,
-                      controller,
-                    ).then((_) => setDialogState(() {})),
-                    icon: Icon(Icons.add, size: 18, color: context.appPrimary),
-                    label: Text(
-                      'Add Group',
-                      style: TextStyle(color: context.appPrimary),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: context.appPrimary),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                        label: Text(
+                          'Add Group',
+                          style: TextStyle(color: context.appPrimary),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(color: context.appPrimary),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
                       ),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
           actions: [
-            TextButton(
+            ElevatedButton(
               onPressed: () => Navigator.pop(ctx),
-              child: Text('Done', style: TextStyle(color: context.appPrimary)),
+              child: const Text('Done'),
             ),
           ],
         );
@@ -355,19 +419,17 @@ void showManageGroupsDialog(
 }
 
 /// Shows the fetch-missing-icons dialog and starts the fetch on confirm.
+///
+/// The method picked here is saved only on Continue. With nothing missing,
+/// Continue becomes "Refresh all icons" and refetches every app.
 Future<void> showFetchMissingDialog(BuildContext context) async {
   final controller = context.read<AppIconController>();
+  final missingCount = controller.missingPackages.length;
 
-  final missingCount = controller.labels.keys.where((pkg) {
-    final hasIcon =
-        controller.icons[pkg] != null && controller.icons[pkg]!.path.isNotEmpty;
-    final hasLabel = controller.labels[pkg] != pkg;
-    return !hasIcon || !hasLabel;
-  }).length;
-
+  var method = controller.appDrawerSettings.iconFetchMethod;
   var autoInstall = false;
 
-  await showDialog<void>(
+  final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) {
@@ -388,64 +450,25 @@ Future<void> showFetchMissingDialog(BuildContext context) async {
                       ? '$missingCount app${missingCount == 1 ? '' : 's'} '
                             'have missing icons or labels.'
                       : 'All apps are up to date.',
-                  style: TextStyle(
-                    color: ctx.appTextSecondary,
-                    fontSize: 13,
-                  ),
+                  style: TextStyle(color: ctx.appTextSecondary, fontSize: 13),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  'Fetch method',
-                  style: TextStyle(
-                    color: ctx.appTextSecondary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
+                CustomDropdown(
+                  label: 'Fetch method',
+                  value: iconFetchMethodName(method),
+                  items: [
+                    for (final m in IconFetchMethod.values)
+                      iconFetchMethodName(m),
+                  ],
+                  onChanged: (value) => setDialogState(() {
+                    method = IconFetchMethod.values.firstWhere(
+                      (m) => iconFetchMethodName(m) == value,
+                      orElse: () => method,
+                    );
+                  }),
                 ),
-                const SizedBox(height: 6),
-                Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: ctx.appBackground,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: ctx.appDivider),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: controller.appDrawerSettings.iconFetchMethod.name,
-                      isDense: true,
-                      isExpanded: true,
-                      style: TextStyle(
-                        color: ctx.appTextPrimary,
-                        fontSize: 13,
-                      ),
-                      dropdownColor: ctx.appSurface,
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'helperApk',
-                          child: Text('Helper APK'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'adbScrape',
-                          child: Text('ADB'),
-                        ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setDialogState(() {
-                            controller.setIconFetchMethod(
-                              iconFetchMethodFromString(value),
-                            );
-                          });
-                        }
-                      },
-                    ),
-                  ),
-                ),
-                if (controller.appDrawerSettings.iconFetchMethod ==
-                    IconFetchMethod.helperApk) ...[
-                  const SizedBox(height: 10),
+                if (method == IconFetchMethod.helperApk) ...[
+                  const SizedBox(height: 8),
                   CheckboxRow(
                     label: 'Auto-install via ADB',
                     value: autoInstall,
@@ -454,11 +477,7 @@ Future<void> showFetchMissingDialog(BuildContext context) async {
                   ),
                   const SizedBox(height: 8),
                   InkWell(
-                    onTap: () => launchUrl(
-                      Uri.parse(
-                        'https://github.com/GeorgeEnglezos/android-icon-label-exporter-apk',
-                      ),
-                    ),
+                    onTap: () => launchUrl(Uri.parse(kHelperApkSourceUrl)),
                     child: Row(
                       children: [
                         Icon(
@@ -472,7 +491,7 @@ Future<void> showFetchMissingDialog(BuildContext context) async {
                             'Source: github.com/GeorgeEnglezos/android-icon-label-exporter-apk',
                             style: TextStyle(
                               color: ctx.appTextSecondary,
-                              fontSize: 11,
+                              fontSize: 12,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -486,46 +505,47 @@ Future<void> showFetchMissingDialog(BuildContext context) async {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: () => Navigator.pop(ctx, false),
               child: Text(
                 'Cancel',
                 style: TextStyle(color: ctx.appTextSecondary),
               ),
             ),
-            TextButton(
-              onPressed: missingCount > 0
-                  ? () {
-                      Navigator.pop(ctx);
-                      controller.fetchMissingOnly(
-                        helperApkAutoInstall: autoInstall,
-                        onError: (message) {
-                          LogService.error(
-                            'AppDrawer/fetchMissingOnly',
-                            message,
-                          );
-                          if (!context.mounted) return;
-                          showAppSnackBar(
-                            context,
-                            message,
-                            type: AppSnackBarType.error,
-                            duration: const Duration(seconds: 6),
-                          );
-                        },
-                      );
-                    }
-                  : null,
-              child: Text(
-                'Continue',
-                style: TextStyle(
-                  color: missingCount > 0
-                      ? context.appPrimary
-                      : ctx.appTextSecondary,
-                ),
-              ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(missingCount > 0 ? 'Continue' : 'Refresh all icons'),
             ),
           ],
         );
       },
     ),
   );
+  if (confirmed != true) return;
+
+  // Before the fetch: the strategy is picked from the saved method.
+  if (method != controller.appDrawerSettings.iconFetchMethod) {
+    controller.setIconFetchMethod(method);
+  }
+  void onError(String message) {
+    LogService.error('AppDrawer/fetchMissing', message);
+    if (!context.mounted) return;
+    showAppSnackBar(
+      context,
+      message,
+      type: AppSnackBarType.error,
+      duration: const Duration(seconds: 6),
+    );
+  }
+
+  if (missingCount > 0) {
+    await controller.fetchMissingOnly(
+      helperApkAutoInstall: autoInstall,
+      onError: onError,
+    );
+  } else {
+    await controller.fetchMissing(
+      helperApkAutoInstall: autoInstall,
+      onError: onError,
+    );
+  }
 }

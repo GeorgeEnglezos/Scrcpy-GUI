@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/page_header.dart';
 import 'dart:io';
 import 'package:provider/provider.dart';
 import '../widgets/app_snackbar.dart';
@@ -15,6 +16,8 @@ import '../theme/app_theme_colors.dart';
 
 String _display(String cmd) => AdbService.toDisplayCommand(cmd);
 
+String _runsLabel(int? count) => count == 1 ? '1 run' : '${count ?? 0} runs';
+
 class FavoritesPage extends StatefulWidget {
   const FavoritesPage({super.key});
 
@@ -29,6 +32,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
   String lastCommand = '';
   List<String> favorites = [];
   List<String> mostUsed = [];
+  Map<String, int> runCounts = {};
   bool isLoading = true;
 
   @override
@@ -40,11 +44,13 @@ class _FavoritesPageState extends State<FavoritesPage> {
   Future<void> _loadData() async {
     try {
       final commands = await _commandsService.loadCommands();
+      if (!mounted) return;
 
       setState(() {
         lastCommand = commands.lastCommand;
         favorites = commands.favorites;
         mostUsed = commands.getTopMostUsed(limit: 10);
+        runCounts = commands.mostUsed;
         isLoading = false;
       });
 
@@ -56,8 +62,8 @@ class _FavoritesPageState extends State<FavoritesPage> {
       await _hydrateCommandIcons(allCommands);
     } catch (e) {
       LogService.error('FavoritesPage/loadData', 'Failed to load', err: e);
-      setState(() => isLoading = false);
       if (mounted) {
+        setState(() => isLoading = false);
         showAppSnackBar(
           context,
           'Error loading data: $e',
@@ -89,8 +95,10 @@ class _FavoritesPageState extends State<FavoritesPage> {
     }
     if (packages.isEmpty) return;
 
-    final changed =
-        await ScriptRepository.hydrateCachedIcons(packages, _iconByPackage);
+    final changed = await ScriptRepository.hydrateCachedIcons(
+      packages,
+      _iconByPackage,
+    );
     if (changed && mounted) {
       setState(() {});
     }
@@ -103,7 +111,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
     );
   }
 
-  Widget? _buildCommandLeadingIcons(String command) {
+  Widget _buildCommandLeadingIcons(String command) {
     final packageName = ScriptRepository.extractStartAppPackage(command);
     final items = <Widget>[];
 
@@ -126,37 +134,52 @@ class _FavoritesPageState extends State<FavoritesPage> {
     if (_hasFlag(command, 'turn-screen-off')) {
       items.add(_buildFlagIcon(Icons.dark_mode, 'Turn screen off'));
     }
-    if (items.isEmpty) return null;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: List.generate(items.length * 2 - 1, (index) {
-        if (index.isOdd) return const SizedBox(width: 6);
-        return items[index ~/ 2];
-      }),
-    );
+    // Fixed width so every row's command starts on the same edge.
+    return SizedBox(width: 88, child: Wrap(spacing: 8, children: items));
   }
 
   Future<void> _deleteFromFavorites(int index) async {
     final command = favorites[index];
-    await _commandsService.removeFromFavorites(command);
+    final removedAt = await _commandsService.removeFromFavorites(command);
     await _loadData();
+    if (!mounted || removedAt < 0) return;
+    _showUndo('Removed from favorites', () async {
+      await _commandsService.restoreFavorite(command, removedAt);
+    });
+  }
+
+  Future<void> _removeFromMostUsed(String command) async {
+    final count = await _commandsService.removeFromMostUsed(command);
+    await _loadData();
+    if (!mounted || count == null) return;
+    _showUndo('Removed from Most Used', () async {
+      await _commandsService.restoreMostUsed(command, count);
+    });
+  }
+
+  void _showUndo(String message, Future<void> Function() restore) {
+    showAppSnackBar(
+      context,
+      message,
+      duration: const Duration(seconds: 5),
+      clearFirst: true,
+      actionLabel: 'Undo',
+      onAction: () async {
+        await restore();
+        if (mounted) await _loadData();
+      },
+    );
   }
 
   /// Runs a stored (device-agnostic) command on the currently selected device.
   Future<void> _runCommand(String stored, String source) async {
     final serial = context.read<DeviceManagerService>().selectedDevice;
-    if (serial == null) {
-      showAppSnackBar(context, 'No device connected',
-          type: AppSnackBarType.error);
-      return;
-    }
-    await CommandExecutor.executeCommand(
+    final ran = await CommandExecutor.runOnSelectedDevice(
       context,
       AdbService.applySerial(stored, serial),
       source: source,
     );
-    if (mounted) await _loadData();
+    if (ran && mounted) await _loadData();
   }
 
   /// Downloads a stored command as a script, baking in the current device so
@@ -174,93 +197,114 @@ class _FavoritesPageState extends State<FavoritesPage> {
   @override
   Widget build(BuildContext context) {
     if (isLoading) {
-      return Center(child: CircularProgressIndicator(color: context.appPrimary));
+      return Center(
+        child: CircularProgressIndicator(color: context.appPrimary),
+      );
     }
 
     return Scaffold(
       backgroundColor: context.appBackground,
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          children: [
-            SurroundingPanel(
-              icon: Icons.terminal,
-              title: 'Last Command',
-              showButton: false,
-              contentPadding: const EdgeInsets.all(12),
-              child: lastCommand.isEmpty
-                  ? Text(
-                      'No command available',
-                      style: TextStyle(color: context.appTextSecondary),
-                    )
-                  : CommandPanel(
-                      command: lastCommand,
-                      displayCommand: _display(lastCommand),
-                      leading: _buildCommandLeadingIcons(lastCommand),
-                      showDelete: false,
-                      onTap: () =>
-                          _runCommand(lastCommand, 'Favorites/LastCommand'),
-                      onDownload: () => _downloadCommand(lastCommand),
-                    ),
+      body: Column(
+        children: [
+          const PageHeader(title: 'Favorites'),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                children: [
+                  SurroundingPanel(
+                    icon: Icons.terminal,
+                    title: 'Last Command',
+                    contentPadding: const EdgeInsets.all(12),
+                    child: lastCommand.isEmpty
+                        ? Text(
+                            'No command available',
+                            style: TextStyle(color: context.appTextSecondary),
+                          )
+                        : CommandPanel(
+                            command: lastCommand,
+                            displayCommand: _display(lastCommand),
+                            leading: _buildCommandLeadingIcons(lastCommand),
+                            showDelete: false,
+                            onRun: () => _runCommand(
+                              lastCommand,
+                              'Favorites/LastCommand',
+                            ),
+                            onDownload: () => _downloadCommand(lastCommand),
+                          ),
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  SurroundingPanel(
+                    icon: Icons.save,
+                    title: 'Favorites',
+                    contentPadding: const EdgeInsets.all(12),
+                    child: favorites.isEmpty
+                        ? Text(
+                            'No favorite commands',
+                            style: TextStyle(color: context.appTextSecondary),
+                          )
+                        : Column(
+                            children: List.generate(
+                              favorites.length,
+                              (index) => CommandPanel(
+                                command: favorites[index],
+                                displayCommand: _display(favorites[index]),
+                                leading: _buildCommandLeadingIcons(
+                                  favorites[index],
+                                ),
+                                onRun: () => _runCommand(
+                                  favorites[index],
+                                  'Favorites/Favorites',
+                                ),
+                                onDownload: () =>
+                                    _downloadCommand(favorites[index]),
+                                onDelete: () => _deleteFromFavorites(index),
+                              ),
+                            ),
+                          ),
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  SurroundingPanel(
+                    icon: Icons.trending_up,
+                    title: 'Most Used Commands',
+                    contentPadding: const EdgeInsets.all(12),
+                    child: mostUsed.isEmpty
+                        ? Text(
+                            'No most used commands',
+                            style: TextStyle(color: context.appTextSecondary),
+                          )
+                        : Column(
+                            children: List.generate(
+                              mostUsed.length,
+                              (index) => CommandPanel(
+                                command: mostUsed[index],
+                                displayCommand: _display(mostUsed[index]),
+                                leading: _buildCommandLeadingIcons(
+                                  mostUsed[index],
+                                ),
+                                note: _runsLabel(runCounts[mostUsed[index]]),
+                                deleteTooltip: 'Remove from Most Used',
+                                onRun: () => _runCommand(
+                                  mostUsed[index],
+                                  'Favorites/MostUsed',
+                                ),
+                                onDownload: () =>
+                                    _downloadCommand(mostUsed[index]),
+                                onDelete: () =>
+                                    _removeFromMostUsed(mostUsed[index]),
+                              ),
+                            ),
+                          ),
+                  ),
+                ],
+              ),
             ),
-
-            const SizedBox(height: 24),
-
-            SurroundingPanel(
-              icon: Icons.favorite,
-              title: 'Favorites',
-              showButton: false,
-              contentPadding: const EdgeInsets.all(12),
-              child: favorites.isEmpty
-                  ? Text(
-                      'No favorite commands',
-                      style: TextStyle(color: context.appTextSecondary),
-                    )
-                  : Column(
-                      children: List.generate(
-                        favorites.length,
-                        (index) => CommandPanel(
-                          command: favorites[index],
-                          displayCommand: _display(favorites[index]),
-                          leading: _buildCommandLeadingIcons(favorites[index]),
-                          onTap: () =>
-                              _runCommand(favorites[index], 'Favorites/Favorites'),
-                          onDownload: () => _downloadCommand(favorites[index]),
-                          onDelete: () => _deleteFromFavorites(index),
-                        ),
-                      ),
-                    ),
-            ),
-
-            const SizedBox(height: 24),
-
-            SurroundingPanel(
-              icon: Icons.trending_up,
-              title: 'Most Used Commands',
-              showButton: false,
-              contentPadding: const EdgeInsets.all(12),
-              child: mostUsed.isEmpty
-                  ? Text(
-                      'No most used commands',
-                      style: TextStyle(color: context.appTextSecondary),
-                    )
-                  : Column(
-                      children: List.generate(
-                        mostUsed.length,
-                        (index) => CommandPanel(
-                          command: mostUsed[index],
-                          displayCommand: _display(mostUsed[index]),
-                          leading: _buildCommandLeadingIcons(mostUsed[index]),
-                          showDelete: false,
-                          onTap: () =>
-                              _runCommand(mostUsed[index], 'Favorites/MostUsed'),
-                          onDownload: () => _downloadCommand(mostUsed[index]),
-                        ),
-                      ),
-                    ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

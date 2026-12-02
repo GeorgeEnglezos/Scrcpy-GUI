@@ -3,11 +3,21 @@ import 'dart:convert';
 import 'scrcpy_command.dart';
 
 class PanelSettings {
+  /// The Command panel holds Run, so it cannot be hidden.
+  static const alwaysShownId = 'actions';
+
   final String id;
   final bool visible;
   final bool isFullWidth;
   final bool lockedExpanded;
   final String displayName;
+
+  /// Ids of the options the user hid inside this panel.
+  final List<String> hiddenOptions;
+
+  /// Option ids in the order the user dragged them into; empty keeps the
+  /// built-in order.
+  final List<String> optionOrder;
 
   const PanelSettings({
     required this.id,
@@ -15,6 +25,8 @@ class PanelSettings {
     this.isFullWidth = false,
     this.lockedExpanded = false,
     required this.displayName,
+    this.hiddenOptions = const [],
+    this.optionOrder = const [],
   });
 
   PanelSettings copyWith({
@@ -22,6 +34,8 @@ class PanelSettings {
     bool? isFullWidth,
     bool? lockedExpanded,
     String? displayName,
+    List<String>? hiddenOptions,
+    List<String>? optionOrder,
   }) {
     return PanelSettings(
       id: id,
@@ -29,6 +43,8 @@ class PanelSettings {
       isFullWidth: isFullWidth ?? this.isFullWidth,
       lockedExpanded: lockedExpanded ?? this.lockedExpanded,
       displayName: displayName ?? this.displayName,
+      hiddenOptions: hiddenOptions ?? this.hiddenOptions,
+      optionOrder: optionOrder ?? this.optionOrder,
     );
   }
 
@@ -39,6 +55,10 @@ class PanelSettings {
       isFullWidth: json['isFullWidth'] as bool? ?? false,
       lockedExpanded: json['lockedExpanded'] as bool? ?? false,
       displayName: json['displayName'] as String? ?? json['id'],
+      hiddenOptions:
+          (json['hiddenOptions'] as List<dynamic>?)?.cast<String>() ?? const [],
+      optionOrder:
+          (json['optionOrder'] as List<dynamic>?)?.cast<String>() ?? const [],
     );
   }
 
@@ -49,6 +69,8 @@ class PanelSettings {
       'isFullWidth': isFullWidth,
       'lockedExpanded': lockedExpanded,
       'displayName': displayName,
+      'hiddenOptions': hiddenOptions,
+      'optionOrder': optionOrder,
     };
   }
 }
@@ -58,18 +80,15 @@ class PanelSettings {
 List<PanelSettings> buildDefaultPanels() => [
   const PanelSettings(
     id: 'actions',
-    displayName: 'Command Actions',
+    displayName: 'Command',
     isFullWidth: true,
     lockedExpanded: true,
   ),
-  const PanelSettings(id: 'package', displayName: 'Package Commands'),
-  const PanelSettings(id: 'audio', displayName: 'Audio Commands'),
-  const PanelSettings(id: 'common', displayName: 'Common Commands'),
-  const PanelSettings(
-    id: 'camera',
-    displayName: 'Camera Commands',
-    visible: false,
-  ),
+  const PanelSettings(id: 'package', displayName: 'Applications'),
+  const PanelSettings(id: 'pinned', displayName: 'Pinned Apps', visible: false),
+  const PanelSettings(id: 'audio', displayName: 'Audio'),
+  const PanelSettings(id: 'common', displayName: 'General'),
+  const PanelSettings(id: 'camera', displayName: 'Camera', visible: false),
   const PanelSettings(
     id: 'input',
     displayName: 'Input Control',
@@ -85,8 +104,8 @@ List<PanelSettings> buildDefaultPanels() => [
     displayName: 'Network/Connection',
     visible: false,
   ),
-  const PanelSettings(id: 'virtual', displayName: 'Virtual Display Commands'),
-  const PanelSettings(id: 'recording', displayName: 'Recording Commands'),
+  const PanelSettings(id: 'virtual', displayName: 'Virtual Display'),
+  const PanelSettings(id: 'recording', displayName: 'Recording'),
   const PanelSettings(
     id: 'advanced',
     displayName: 'Advanced/Developer',
@@ -154,6 +173,16 @@ class WindowState {
 const double kMinUiScale = 0.8;
 const double kMaxUiScale = 1.2;
 
+/// scrcpy's --shortcut-mod keys, mapped to their names in words.
+const shortcutModNames = {
+  'lctrl': 'Left Ctrl',
+  'rctrl': 'Right Ctrl',
+  'lalt': 'Left Alt',
+  'ralt': 'Right Alt',
+  'lsuper': 'Left Super',
+  'rsuper': 'Right Super',
+};
+
 /// App-wide settings. Immutable, use [copyWith] to derive a new instance.
 class AppSettings {
   final List<PanelSettings> panelOrder;
@@ -174,7 +203,9 @@ class AppSettings {
   final List<String> shortcutMod;
   final bool checkForUpdatesOnStartup;
   final bool loggingEnabled;
-  final bool fileLoggingEnabled;
+
+  /// Release the user chose to skip; its update banner stays hidden.
+  final String skippedUpdateVersion;
   final ScrcpyCommand? defaultPreset;
   final WindowState? windowState;
   final double uiScale;
@@ -200,7 +231,7 @@ class AppSettings {
     List<String> shortcutMod = const [],
     this.checkForUpdatesOnStartup = true,
     this.loggingEnabled = false,
-    this.fileLoggingEnabled = false,
+    this.skippedUpdateVersion = '',
     this.defaultPreset,
     this.windowState,
     this.uiScale = 1.0,
@@ -227,7 +258,7 @@ class AppSettings {
     List<String>? shortcutMod,
     bool? checkForUpdatesOnStartup,
     bool? loggingEnabled,
-    bool? fileLoggingEnabled,
+    String? skippedUpdateVersion,
     ScrcpyCommand? defaultPreset,
     bool clearDefaultPreset = false,
     WindowState? windowState,
@@ -252,7 +283,7 @@ class AppSettings {
       checkForUpdatesOnStartup:
           checkForUpdatesOnStartup ?? this.checkForUpdatesOnStartup,
       loggingEnabled: loggingEnabled ?? this.loggingEnabled,
-      fileLoggingEnabled: fileLoggingEnabled ?? this.fileLoggingEnabled,
+      skippedUpdateVersion: skippedUpdateVersion ?? this.skippedUpdateVersion,
       defaultPreset: clearDefaultPreset
           ? null
           : (defaultPreset ?? this.defaultPreset),
@@ -280,7 +311,6 @@ class AppSettings {
       shortcutMod: const [],
       checkForUpdatesOnStartup: true,
       loggingEnabled: false,
-      fileLoggingEnabled: false,
       setupCompleted: false,
     );
   }
@@ -308,7 +338,7 @@ class AppSettings {
       checkForUpdatesOnStartup:
           json['checkForUpdatesOnStartup'] as bool? ?? true,
       loggingEnabled: json['loggingEnabled'] as bool? ?? false,
-      fileLoggingEnabled: json['fileLoggingEnabled'] as bool? ?? false,
+      skippedUpdateVersion: json['skippedUpdateVersion'] as String? ?? '',
       defaultPreset: json['defaultPreset'] != null
           ? ScrcpyCommand.fromJson(
               json['defaultPreset'] as Map<String, dynamic>,
@@ -346,7 +376,7 @@ class AppSettings {
       'shortcutMod': shortcutMod,
       'checkForUpdatesOnStartup': checkForUpdatesOnStartup,
       'loggingEnabled': loggingEnabled,
-      'fileLoggingEnabled': fileLoggingEnabled,
+      'skippedUpdateVersion': skippedUpdateVersion,
       if (defaultPreset != null) 'defaultPreset': defaultPreset!.toJson(),
       if (windowState != null) 'windowState': windowState!.toJson(),
       'uiScale': uiScale,

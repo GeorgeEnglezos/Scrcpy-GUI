@@ -99,8 +99,8 @@ class CustomMultiDropdown extends StatelessWidget {
         labelStyle: TextStyle(color: context.appTextPrimary, fontSize: 13),
         borderRadius: BorderRadius.circular(6),
         deleteIcon: Icon(Icons.close, size: 16, color: textColor),
-        spacing: 6,
-        runSpacing: 6,
+        spacing: 8,
+        runSpacing: 8,
       ),
     );
 

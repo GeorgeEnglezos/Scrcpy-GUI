@@ -37,6 +37,19 @@ void main() {
       expect(identical(service.migratePanels(input), input), isTrue);
     });
 
+    // Settings keys its panel rows by id, so a repeat would crash the page.
+    test('keeps only the first panel of a repeated id', () {
+      final defaults = buildDefaultPanels();
+      final migrated = service.migratePanels(
+        settingsWith([
+          ...defaults,
+          defaults.first.copyWith(visible: !defaults.first.visible),
+        ]),
+      );
+      expect(migrated.panelOrder.length, defaults.length);
+      expect(migrated.panelOrder.first.visible, defaults.first.visible);
+    });
+
     test('preserves the user\'s custom panel order', () {
       final reordered = buildDefaultPanels().reversed.toList();
       final migrated = service.migratePanels(settingsWith(reordered));

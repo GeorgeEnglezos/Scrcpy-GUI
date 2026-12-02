@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:scrcpy_gui_prod/models/color_preset.dart';
+import 'package:scrcpy_gui_prod/models/package_commands.dart';
 import 'package:scrcpy_gui_prod/models/phone_info_model.dart';
 import 'package:scrcpy_gui_prod/models/settings_model.dart';
 import 'package:scrcpy_gui_prod/services/adb_service.dart';
@@ -309,7 +310,7 @@ void main() {
     expect(find.text('Welcome to Scrcpy GUI'), findsOneWidget);
 
     for (final title in ['Directories', 'App Drawer', 'UI Preferences']) {
-      await tester.tap(find.text('Skip this step').hitTestable());
+      await tester.tap(find.text('Next').hitTestable());
       await tester.pumpAndSettle();
       expect(find.text(title), findsOneWidget, reason: 'missing $title');
     }
@@ -325,9 +326,9 @@ void main() {
 
     expect(find.text('Step 1 of 3'), findsOneWidget);
 
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
 
     expect(find.byType(IconFetchMethodPicker), findsNothing);
@@ -340,9 +341,9 @@ void main() {
 
     expect(find.text('Step 1 of 4'), findsOneWidget);
 
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
 
     expect(find.text('Step 3 of 4'), findsOneWidget);
@@ -370,9 +371,9 @@ void main() {
   ) async {
     connectDevice();
     await pumpWizard(tester);
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
     expect(find.byType(IconFetchMethodPicker), findsOneWidget);
 
@@ -385,38 +386,35 @@ void main() {
     expect(find.byType(UiScaleDropdown), findsOneWidget);
   });
 
-  // Skip moves past one step, it does not dismiss the wizard. Nothing is
-  // persisted by skipping, since the step was never configured.
-  testWidgets('Skip advances one step and leaves the wizard open', (
+  // Every step saves as it changes, so a per-step skip would just be a
+  // second Next. Leaving early is "Skip setup", on every step.
+  testWidgets('no step offers a per-step skip, every step offers Skip setup', (
     tester,
   ) async {
     await pumpWizard(tester);
 
-    await tester.tap(find.text('Skip this step'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Step 2 of 3'), findsOneWidget);
-    // Still open, now titled for the step it moved to.
-    expect(find.text('Directories'), findsOneWidget);
-    expect(saved, isNull);
-  });
-
-  // On the last step, skipping and finishing would be the same action, so
-  // only Finish is offered.
-  testWidgets('the last step offers Back and Finish but no Skip', (
-    tester,
-  ) async {
-    await pumpWizard(tester);
-
-    await tester.tap(find.text('Skip this step'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip this step'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Step 3 of 3'), findsOneWidget);
-    expect(find.text('Skip this step'), findsNothing);
+    for (var i = 0; i < 3; i++) {
+      expect(find.text('Skip this step'), findsNothing);
+      expect(find.text('Skip setup'), findsOneWidget);
+      if (i < 2) {
+        await tester.tap(find.text('Next'));
+        await tester.pumpAndSettle();
+      }
+    }
     expect(find.text('Back'), findsOneWidget);
     expect(find.text('Finish'), findsOneWidget);
+  });
+
+  testWidgets('Skip setup closes the wizard and marks setup complete', (
+    tester,
+  ) async {
+    await pumpWizard(tester);
+
+    await tester.tap(find.text('Skip setup'));
+    await tester.pumpAndSettle();
+
+    expect(saved!.setupCompleted, isTrue);
+    expect(find.text('Welcome to Scrcpy GUI'), findsNothing);
   });
 
   testWidgets('Finish marks setup complete and closes', (tester) async {
@@ -566,6 +564,22 @@ void main() {
     },
   );
 
+  // Home checks only the configured folder when one is set; the wizard must
+  // agree, or it says found while every Home run fails.
+  testWidgets(
+    'scrcpy on PATH does not count when the configured directory lacks it',
+    (tester) async {
+      final dir = Directory.systemTemp.createTempSync('wizard_emptied');
+      addTearDown(() => dir.deleteSync(recursive: true));
+
+      AdbService.debugScrcpyOnPath = true;
+      await pumpWizard(tester, scrcpyDirectory: dir.path);
+
+      expect(find.textContaining('scrcpy found'), findsNothing);
+      expect(find.textContaining('scrcpy is not in ${dir.path}'), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'the run button is offered only where a command is safe to automate',
     (tester) async {
@@ -627,9 +641,9 @@ void main() {
   ) async {
     connectDevice();
     await pumpWizard(tester);
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
 
     expect(find.byType(IconFetchMethodPicker), findsOneWidget);
@@ -645,9 +659,9 @@ void main() {
   testWidgets('tapping a method card selects it', (tester) async {
     connectDevice();
     await pumpWizard(tester);
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
 
     expect(
@@ -675,9 +689,9 @@ void main() {
       ),
       findsOneWidget,
     );
-    // The run button names the method, so the choice is legible without
+    // The run button names what it will do, so the choice is legible without
     // hunting for the check mark.
-    expect(find.text('Load apps with Helper APK'), findsOneWidget);
+    expect(find.text('Install helper app and load apps'), findsOneWidget);
   });
 
   // The step exists to run the fetch, so the button has to be there and has to
@@ -687,17 +701,26 @@ void main() {
   ) async {
     connectDevice();
     await pumpWizard(tester);
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
 
     expect(find.text('Load apps with ADB'), findsOneWidget);
+    expect(
+      find.text('This installs a small helper app on your phone.'),
+      findsNothing,
+    );
 
     await tester.tap(find.text('Helper APK'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Load apps with Helper APK'), findsOneWidget);
+    // Installing an app on the phone is said on the button itself.
+    expect(find.text('Install helper app and load apps'), findsOneWidget);
+    expect(
+      find.text('This installs a small helper app on your phone.'),
+      findsOneWidget,
+    );
   });
 
   // The whole point of the step: the button runs the fetch there and then,
@@ -707,9 +730,9 @@ void main() {
   ) async {
     connectDevice(packages: ['com.a', 'com.b']);
     await pumpWizard(tester);
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
 
     // The method cards push the button below the fold of the dialog.
@@ -731,9 +754,9 @@ void main() {
 
     connectDevice();
     await pumpWizard(tester);
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip this step'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
 
     // The two method cards push the row below the fold of the dialog.
@@ -757,7 +780,7 @@ void main() {
   ) async {
     await pumpWizard(tester);
     for (var i = 0; i < 2; i++) {
-      await tester.tap(find.text('Skip this step'));
+      await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
     }
 
@@ -770,7 +793,7 @@ void main() {
   testWidgets('choosing a UI scale persists it', (tester) async {
     await pumpWizard(tester);
     for (var i = 0; i < 2; i++) {
-      await tester.tap(find.text('Skip this step'));
+      await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
     }
 

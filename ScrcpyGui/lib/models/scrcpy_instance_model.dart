@@ -1,72 +1,63 @@
 enum ConnectionType { usb, wireless, unknown }
 
+/// What a running instance was started to do, read from its command line.
+class InstanceModes {
+  /// The recording's file name, or null when not recording.
+  final String? recordFile;
+
+  /// The virtual display's size ('' for the default size), or null.
+  final String? virtualDisplay;
+  final bool camera;
+  final bool viewOnly;
+  final bool noWindow;
+  final bool otg;
+
+  /// Mirrors sound only (--no-video).
+  final bool audioOnly;
+
+  const InstanceModes({
+    this.recordFile,
+    this.virtualDisplay,
+    this.camera = false,
+    this.viewOnly = false,
+    this.noWindow = false,
+    this.otg = false,
+    this.audioOnly = false,
+  });
+}
+
 class ScrcpyInstance {
   final int pid;
-  final String command;
-  final String deviceId;
+
+  /// The --serial the instance was started with, or null.
+  final String? serial;
   final String? fullCommand;
   final String? windowTitle;
   final ConnectionType connectionType;
   final DateTime? startTime;
-  final double? cpuUsage;
   final double? memoryUsage; // In MB
+  final InstanceModes modes;
 
-  ScrcpyInstance({
+  const ScrcpyInstance({
     required this.pid,
-    required this.command,
-    required this.deviceId,
+    this.serial,
     this.fullCommand,
     this.windowTitle,
     this.connectionType = ConnectionType.unknown,
     this.startTime,
-    this.cpuUsage,
     this.memoryUsage,
+    this.modes = const InstanceModes(),
   });
 
-  ScrcpyInstance copyWith({
-    int? pid,
-    String? command,
-    String? deviceId,
-    String? fullCommand,
-    String? windowTitle,
-    ConnectionType? connectionType,
-    DateTime? startTime,
-    double? cpuUsage,
-    double? memoryUsage,
-  }) {
-    return ScrcpyInstance(
-      pid: pid ?? this.pid,
-      command: command ?? this.command,
-      deviceId: deviceId ?? this.deviceId,
-      fullCommand: fullCommand ?? this.fullCommand,
-      windowTitle: windowTitle ?? this.windowTitle,
-      connectionType: connectionType ?? this.connectionType,
-      startTime: startTime ?? this.startTime,
-      cpuUsage: cpuUsage ?? this.cpuUsage,
-      memoryUsage: memoryUsage ?? this.memoryUsage,
-    );
-  }
-
-  String get uptimeString {
-    if (startTime == null) return 'Unknown';
-    final duration = DateTime.now().difference(startTime!);
-    if (duration.inHours > 0) {
-      return '${duration.inHours}h ${duration.inMinutes % 60}m';
-    } else if (duration.inMinutes > 0) {
-      return '${duration.inMinutes}m ${duration.inSeconds % 60}s';
-    } else {
-      return '${duration.inSeconds}s';
+  /// How long it has run, short: "45s", "12m", "1h 03m".
+  String uptimeAt(DateTime now) {
+    final start = startTime;
+    if (start == null) return '';
+    final d = now.difference(start);
+    if (d.inHours > 0) {
+      return '${d.inHours}h ${(d.inMinutes % 60).toString().padLeft(2, '0')}m';
     }
-  }
-
-  String get connectionTypeString {
-    switch (connectionType) {
-      case ConnectionType.usb:
-        return 'USB';
-      case ConnectionType.wireless:
-        return 'Wireless';
-      case ConnectionType.unknown:
-        return 'Unknown';
-    }
+    if (d.inMinutes > 0) return '${d.inMinutes}m';
+    return '${d.inSeconds}s';
   }
 }

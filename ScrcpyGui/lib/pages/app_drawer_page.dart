@@ -21,15 +21,18 @@ import '../services/linux_shortcut_service.dart';
 import '../services/macos_shortcut_service.dart';
 import '../services/windows_shortcut_service.dart';
 import '../theme/app_theme_colors.dart';
+import '../widgets/app_tile.dart';
 import '../widgets/icon_fetch_method_picker.dart';
+import '../widgets/page_header.dart';
+import '../widgets/panel_section.dart';
+import '../widgets/script_tile.dart';
 import 'app_drawer/app_drawer_dialogs.dart';
 import 'app_drawer/app_drawer_tiles.dart';
 import 'app_drawer/ctx_menu.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../theme/app_constants.dart';
 
 const _kGridMinTileWidth = 110.0;
-const _kGroupHeaderBorderRadius = 12.0;
-const _kGroupHeaderPadding = 10.0;
 
 class AppDrawerPage extends StatefulWidget {
   const AppDrawerPage({super.key});
@@ -40,6 +43,7 @@ class AppDrawerPage extends StatefulWidget {
 
 class _AppDrawerPageState extends State<AppDrawerPage> {
   String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
   DeviceManagerService? _deviceManager;
   bool _commandExpanded = false;
   late TextEditingController _cmdController;
@@ -51,6 +55,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
 
   // Session-state checkbox options (not persisted)
   bool _helperApkAutoInstall = false;
+  bool _hiddenExpanded = false;
 
   // Custom context menu (right-click / three-dot button).
   final CtxMenuController _ctxMenu = CtxMenuController();
@@ -75,10 +80,11 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
 
   @override
   void dispose() {
-    _ctxMenu.dismiss();
+    _ctxMenu.dismiss(restoreFocus: false);
     _deviceManager?.selectedDeviceNotifier.removeListener(_onDeviceChanged);
     _deviceManager?.packagesReloadedTick.removeListener(_onPackagesReloaded);
     _cmdController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -100,8 +106,13 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
       return;
     }
 
+    // Unauthorized and offline devices have no info; clear so the previous
+    // phone's apps do not stay on screen.
     final info = DeviceManagerService.devicesInfo[deviceId];
-    if (info == null) return;
+    if (info == null) {
+      controller.resetState();
+      return;
+    }
 
     LogService.info(
       'AppDrawer/loadPackages',
@@ -115,6 +126,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
         return la.toLowerCase().compareTo(lb.toLowerCase());
       });
 
+    _searchController.clear();
     setState(() => _searchQuery = '');
     await controller.loadForDevice(deviceId, sorted);
   }
@@ -159,21 +171,6 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
   Future<void> _launchApp(String packageName) async {
     final dm = _deviceManager ?? context.read<DeviceManagerService>();
     final deviceId = dm.selectedDevice;
-    if (deviceId == null) {
-      LogService.warning(
-        'AppDrawer/launchApp',
-        'No device connected, cannot launch $packageName',
-      );
-      if (mounted) {
-        showAppSnackBar(
-          context,
-          'No device connected',
-          type: AppSnackBarType.error,
-        );
-      }
-      return;
-    }
-
     final controller = context.read<AppIconController>();
 
     var template = controller.appDrawerSettings.appLaunchCommand.trim();
@@ -182,7 +179,9 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
 
     final buffer = StringBuffer(template);
 
-    if (!template.contains('--serial')) {
+    if (deviceId != null &&
+        !template.contains('--serial') &&
+        !AdbService.hasDeviceSelector(template)) {
       buffer.write(' --serial=$deviceId');
     }
     buffer.write(' --start-app=$packageName');
@@ -190,11 +189,16 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
       buffer.write(' --window-title=$packageName');
     }
 
-    if (!mounted) return;
-    await CommandExecutor.executeCommand(
+    // The appended --serial, --start-app and --window-title are not device
+    // selectors, so the device check sees the same as it would on template.
+    await CommandExecutor.runOnSelectedDevice(
       context,
       buffer.toString(),
       source: 'AppDrawer/LaunchApp',
+      onBlocked: (reason) => LogService.warning(
+        'AppDrawer/launchApp',
+        '$reason, cannot launch $packageName',
+      ),
     );
   }
 
@@ -202,13 +206,10 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     String packageName,
     AppIconController controller,
   ) async {
-    final label = (controller.labels[packageName]?.isNotEmpty == true)
-        ? controller.labels[packageName]!
-        : packageName;
+    final label = controller.labelFor(packageName);
 
-    // Build the same command as _launchApp, but without --serial
-    // (the shortcut should work for any connected device at launch time,
-    // or the user can edit it, we omit --serial so it is not device-locked).
+    // Build the same command as _launchApp. The selected device's serial is
+    // baked in, since scrcpy refuses to start with two phones attached.
     var template = controller.appDrawerSettings.appLaunchCommand.trim();
     if (template.isEmpty) template = AppDrawerSettings.defaultCommand;
     template = AdbService.normalizeScrcpyExecutable(template);
@@ -217,31 +218,34 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     if (!template.contains('--window-title')) {
       buffer.write(' "--window-title=$label"');
     }
+    final serial = context.read<DeviceManagerService>().selectedDevice;
+    final command = serial == null
+        ? buffer.toString()
+        : AdbService.applySerial(buffer.toString(), serial);
 
-    final iconFile = controller.icons[packageName]?.path.isNotEmpty == true
-        ? controller.icons[packageName]
-        : _scriptCachedIcons[packageName];
+    final iconFile =
+        controller.iconFor(packageName) ?? _scriptCachedIcons[packageName];
 
     final String? error;
     if (Platform.isLinux) {
       error = await LinuxShortcutService.createAppShortcut(
         packageName: packageName,
         label: label,
-        scrcpyCommand: buffer.toString(),
+        scrcpyCommand: command,
         iconPngFile: iconFile,
       );
     } else if (Platform.isMacOS) {
       error = await MacosShortcutService.createAppShortcut(
         packageName: packageName,
         label: label,
-        scrcpyCommand: buffer.toString(),
+        scrcpyCommand: command,
         iconPngFile: iconFile,
       );
     } else {
       error = await WindowsShortcutService.createAppShortcut(
         packageName: packageName,
         label: label,
-        scrcpyCommand: buffer.toString(),
+        scrcpyCommand: command,
         iconPngFile: iconFile,
       );
     }
@@ -277,7 +281,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     if (_searchQuery.isEmpty) return packages;
     final q = _searchQuery.toLowerCase();
     return packages.where((pkg) {
-      final label = (controller.labels[pkg] ?? pkg).toLowerCase();
+      final label = controller.labelFor(pkg).toLowerCase();
       return label.contains(q) || pkg.toLowerCase().contains(q);
     }).toList();
   }
@@ -308,24 +312,8 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     return result;
   }
 
-  Future<void> _launchScript(File script) async {
-    if (!mounted) return;
-    await CommandExecutor.executeScriptFile(
-      context,
-      script.path,
-      source: 'AppDrawer/LaunchScript',
-    );
-  }
-
   String? _extractScriptPackage(File script) =>
       ScriptRepository.packageForScript(script, _scriptPackageByPath);
-
-  File? _iconFromController(AppIconController controller, String? packageName) {
-    if (packageName == null) return null;
-    final iconEntry = controller.icons[packageName];
-    if (iconEntry?.path.isEmpty == true) return null;
-    return iconEntry;
-  }
 
   void _scheduleScriptIconRefresh(
     List<File> scripts,
@@ -351,10 +339,11 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     if (packages.isEmpty) return;
 
     // Only look on disk for packages the controller has no icon for.
-    final missing = packages
-        .where((pkg) => _iconFromController(controller, pkg) == null);
-    final changed =
-        await ScriptRepository.hydrateCachedIcons(missing, _scriptCachedIcons);
+    final missing = packages.where((pkg) => controller.iconFor(pkg) == null);
+    final changed = await ScriptRepository.hydrateCachedIcons(
+      missing,
+      _scriptCachedIcons,
+    );
     if (changed && mounted) {
       setState(() {});
     }
@@ -367,13 +356,14 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     AppIconController controller,
   ) {
     final isFav = controller.isFavorite(pkg);
+    final isHidden = controller.isHidden(pkg);
     final currentGroupIndex = controller.groupIndexOf(pkg);
 
     _ctxMenu.show(context, position, [
       CtxMenuItem(
-        icon: isFav ? Icons.favorite : Icons.favorite_border,
+        icon: isFav ? Icons.push_pin : Icons.push_pin_outlined,
         iconColor: isFav ? Colors.pinkAccent : null,
-        label: isFav ? 'Remove from Favorites' : 'Add to Favorites',
+        label: isFav ? 'Unpin app' : 'Pin app',
         onTap: () => controller.toggleFavorite(pkg),
       ),
       CtxMenuItem(
@@ -405,6 +395,25 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
         icon: Icons.desktop_windows_outlined,
         label: 'Create Desktop Shortcut',
         onTap: () => _createDesktopShortcut(pkg, controller),
+      ),
+      CtxMenuItem(
+        icon: isHidden ? Icons.visibility : Icons.visibility_off_outlined,
+        label: isHidden ? 'Unhide app' : 'Hide app',
+        onTap: () {
+          controller.toggleHidden(pkg);
+          if (isHidden) return;
+          showAppSnackBar(
+            this.context,
+            '"${controller.labelFor(pkg)}" hidden',
+            duration: const Duration(seconds: 5),
+            clearFirst: true,
+            actionLabel: 'Undo',
+            // Only if still hidden: it may have been unhidden meanwhile.
+            onAction: () {
+              if (controller.isHidden(pkg)) controller.toggleHidden(pkg);
+            },
+          );
+        },
       ),
     ]);
   }
@@ -439,13 +448,15 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     return Consumer2<DeviceManagerService, AppIconController>(
       builder: (context, dm, controller, _) {
         final hasDevice = dm.selectedDevice != null;
-        final packages = _filteredPackages(controller);
+        final matched = _filteredPackages(controller);
+        final packages = matched.where((p) => !controller.isHidden(p)).toList();
+        final hidden = matched.where(controller.isHidden).toList();
 
         return Scaffold(
           backgroundColor: context.appBackground,
           body: Column(
             children: [
-              _buildHeader(hasDevice, controller, packages.length),
+              _buildHeader(hasDevice, controller),
               if (hasDevice) _buildCommandBar(),
               if (controller.isLoading) _buildLoadingBanner(controller),
               if (!hasDevice)
@@ -455,7 +466,9 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
               else if (_isAwaitingFirstLoad(controller))
                 _buildManualLoadEmptyState(controller)
               else
-                Expanded(child: _buildGroupedContent(controller, packages)),
+                Expanded(
+                  child: _buildGroupedContent(controller, packages, hidden),
+                ),
             ],
           ),
         );
@@ -466,8 +479,9 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
   Widget _buildGroupedContent(
     AppIconController controller,
     List<String> visible,
+    List<String> hidden,
   ) {
-    if (visible.isEmpty) {
+    if (visible.isEmpty && hidden.isEmpty) {
       return Center(
         child: Text(
           'No apps match "$_searchQuery"',
@@ -480,20 +494,22 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
       builder: (context, constraints) {
         const gridPadding = 16.0;
         const spacing = 8.0;
-        final crossAxisCount = (constraints.maxWidth / _kGridMinTileWidth)
-            .floor()
-            .clamp(3, 12);
-        final tileWidth =
-            (constraints.maxWidth -
-                gridPadding * 2 -
-                spacing * (crossAxisCount - 1)) /
-            crossAxisCount;
+        // Tiles sit inside a section: list padding, its 1 px border and 24 px
+        // content padding on each side. Sizing from this width fills each row.
+        final contentWidth = constraints.maxWidth - gridPadding * 2 - 2 - 48;
+        final perRow =
+            ((contentWidth + spacing) / (_kGridMinTileWidth + spacing))
+                .floor()
+                .clamp(3, 12);
+        final tileWidth = (contentWidth - spacing * (perRow - 1)) / perRow;
 
         final visibleSet = visible.toSet();
 
         final favPackages = controller.appDrawerSettings.favorites
             .where((pkg) => visibleSet.contains(pkg))
             .toList();
+        // Pinned apps show only under Pinned, not in their group or Other.
+        final unpinnedSet = visibleSet.difference(favPackages.toSet());
 
         final groups = controller.appDrawerSettings.groups;
         final groupedPackages = <String>{};
@@ -502,305 +518,173 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
         }
 
         final ungrouped = visible
-            .where((pkg) => !groupedPackages.contains(pkg))
+            .where(
+              (pkg) =>
+                  unpinnedSet.contains(pkg) && !groupedPackages.contains(pkg),
+            )
             .toList();
 
-        return ListView(
-          padding: const EdgeInsets.all(gridPadding),
-          children: [
-            if (favPackages.isNotEmpty) ...[
-              _buildPanelSection(
-                icon: Icons.favorite,
-                title: 'Favorites',
-                count: favPackages.length,
-                accentColor: Colors.pinkAccent,
-                collapsed: false,
-                onToggle: null,
-                child: _buildWrappedGrid(
-                  controller,
-                  favPackages,
-                  crossAxisCount,
-                  spacing,
-                  tileWidth,
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
-            if (controller.appDrawerSettings.showScripts) ...[
-              () {
-                final scriptGroups = _filteredScriptGroups();
-                if (scriptGroups.isEmpty) return const SizedBox.shrink();
-                final totalScripts = scriptGroups.fold<int>(
-                  0,
-                  (sum, g) => sum + g.files.length,
-                );
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+        Widget grid(List<String> packages) =>
+            _buildWrappedGrid(controller, packages, perRow, spacing, tileWidth);
+        const sectionGap = SliverToBoxAdapter(child: SizedBox(height: 16));
+
+        final scriptGroups = controller.appDrawerSettings.showScripts
+            ? _filteredScriptGroups()
+            : const <ScriptGroup>[];
+
+        return CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.all(gridPadding),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  if (favPackages.isNotEmpty) ...[
+                    _buildPanelSection(
+                      icon: Icons.push_pin,
+                      title: 'Pinned',
+                      count: favPackages.length,
+                      accentColor: Colors.pinkAccent,
+                      collapsed: false,
+                      onToggle: null,
+                      content: grid(favPackages),
+                    ),
+                    sectionGap,
+                  ],
+                  if (scriptGroups.isNotEmpty) ...[
                     _buildPanelSection(
                       icon: Icons.description_outlined,
                       title: 'Scripts',
-                      count: totalScripts,
+                      count: scriptGroups.fold<int>(
+                        0,
+                        (sum, g) => sum + g.files.length,
+                      ),
                       accentColor: context.appPrimary,
                       collapsed: controller.appDrawerSettings.scriptsCollapsed,
                       onToggle: controller.toggleScriptsCollapsed,
-                      child: _buildScriptGroupedGrid(
-                        controller,
-                        scriptGroups,
-                        crossAxisCount,
-                        spacing,
-                        tileWidth,
+                      content: SliverToBoxAdapter(
+                        child: _buildScriptGroupedGrid(
+                          controller,
+                          scriptGroups,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    sectionGap,
                   ],
-                );
-              }(),
-            ],
-            for (final group in groups) ...[
-              () {
-                final groupVisible = group.items
-                    .where((pkg) => visibleSet.contains(pkg))
-                    .toList();
-                if (groupVisible.isEmpty) return const SizedBox.shrink();
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                  for (final group in groups)
+                    ..._groupSection(controller, group, unpinnedSet, grid),
+                  if (ungrouped.isNotEmpty)
                     _buildPanelSection(
-                      icon: Icons.folder,
-                      title: group.name,
-                      count: groupVisible.length,
+                      icon: Icons.apps,
+                      title: groups.isNotEmpty ? 'Other' : 'Apps',
+                      count: ungrouped.length,
                       accentColor: context.appPrimary,
-                      collapsed: group.collapsed,
-                      onToggle: () {
-                        final idx = controller.appDrawerSettings.groups.indexOf(
-                          group,
-                        );
-                        if (idx >= 0) controller.toggleGroupCollapsed(idx);
-                      },
-                      onRename: () {
-                        final idx = controller.appDrawerSettings.groups.indexOf(
-                          group,
-                        );
-                        if (idx >= 0) {
-                          showRenameGroupDialog(
-                            context,
-                            controller,
-                            idx,
-                            (fn) => setState(fn),
-                          );
-                        }
-                      },
-                      onDelete: () {
-                        final idx = controller.appDrawerSettings.groups.indexOf(
-                          group,
-                        );
-                        if (idx >= 0) {
-                          controller.deleteGroup(idx);
-                        }
-                      },
-                      onMoveUp:
-                          controller.appDrawerSettings.groups.indexOf(group) > 0
-                          ? () {
-                              final idx = controller.appDrawerSettings.groups
-                                  .indexOf(group);
-                              controller.reorderGroup(idx, idx - 1);
-                            }
+                      collapsed:
+                          groups.isNotEmpty &&
+                          controller.appDrawerSettings.otherCollapsed,
+                      onToggle: groups.isNotEmpty
+                          ? controller.toggleOtherCollapsed
                           : null,
-                      onMoveDown:
-                          controller.appDrawerSettings.groups.indexOf(group) <
-                              controller.appDrawerSettings.groups.length - 1
-                          ? () {
-                              final idx = controller.appDrawerSettings.groups
-                                  .indexOf(group);
-                              controller.reorderGroup(idx, idx + 1);
-                            }
-                          : null,
-                      child: _buildWrappedGrid(
-                        controller,
-                        groupVisible,
-                        crossAxisCount,
-                        spacing,
-                        tileWidth,
-                      ),
+                      content: grid(ungrouped),
                     ),
-                    const SizedBox(height: 16),
+                  if (hidden.isNotEmpty) ...[
+                    if (ungrouped.isNotEmpty) sectionGap,
+                    _buildPanelSection(
+                      icon: Icons.visibility_off_outlined,
+                      title: 'Hidden',
+                      count: hidden.length,
+                      accentColor: context.appTextSecondary,
+                      collapsed: !_hiddenExpanded,
+                      // Always open while searching, so a hidden match shows.
+                      onToggle: _searchQuery.isNotEmpty
+                          ? null
+                          : () => setState(
+                              () => _hiddenExpanded = !_hiddenExpanded,
+                            ),
+                      content: grid(hidden),
+                    ),
                   ],
-                );
-              }(),
-            ],
-            if (ungrouped.isNotEmpty && groups.isNotEmpty) ...[
-              _buildPanelSection(
-                icon: Icons.apps,
-                title: 'Other',
-                count: ungrouped.length,
-                accentColor: context.appPrimary,
-                collapsed: controller.appDrawerSettings.otherCollapsed,
-                onToggle: controller.toggleOtherCollapsed,
-                child: _buildWrappedGrid(
-                  controller,
-                  ungrouped,
-                  crossAxisCount,
-                  spacing,
-                  tileWidth,
-                ),
+                ],
               ),
-            ] else if (ungrouped.isNotEmpty && groups.isEmpty) ...[
-              _buildPanelSection(
-                icon: Icons.apps,
-                title: 'Apps',
-                count: ungrouped.length,
-                accentColor: context.appPrimary,
-                collapsed: false,
-                onToggle: null,
-                child: _buildWrappedGrid(
-                  controller,
-                  ungrouped,
-                  crossAxisCount,
-                  spacing,
-                  tileWidth,
-                ),
-              ),
-            ],
+            ),
           ],
         );
       },
     );
   }
 
+  /// One user or auto group as slivers (section plus the gap after it), or
+  /// nothing when none of its apps match the search.
+  List<Widget> _groupSection(
+    AppIconController controller,
+    AppGroup group,
+    Set<String> visibleSet,
+    Widget Function(List<String>) grid,
+  ) {
+    final groupVisible = group.items
+        .where((pkg) => visibleSet.contains(pkg))
+        .toList();
+    if (groupVisible.isEmpty) return const [];
+    final groups = controller.appDrawerSettings.groups;
+    final idx = groups.indexOf(group);
+    return [
+      _buildPanelSection(
+        icon: Icons.folder,
+        title: group.name,
+        count: groupVisible.length,
+        accentColor: context.appPrimary,
+        collapsed: group.collapsed,
+        onToggle: () {
+          if (idx >= 0) controller.toggleGroupCollapsed(idx);
+        },
+        onRename: () {
+          if (idx >= 0) {
+            showRenameGroupDialog(
+              context,
+              controller,
+              idx,
+              (fn) => setState(fn),
+            );
+          }
+        },
+        onDelete: () {
+          if (idx >= 0) deleteGroupWithUndo(context, controller, idx);
+        },
+        onMoveUp: idx > 0 ? () => controller.reorderGroup(idx, idx - 1) : null,
+        onMoveDown: idx >= 0 && idx < groups.length - 1
+            ? () => controller.reorderGroup(idx, idx + 1)
+            : null,
+        content: grid(groupVisible),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: 16)),
+    ];
+  }
+
   Widget _buildScriptGroupedGrid(
     AppIconController controller,
     List<ScriptGroup> groups,
-    int crossAxisCount,
-    double spacing,
-    double tileWidth,
   ) {
     final allFiles = groups.expand((g) => g.files).toList();
     _scheduleScriptIconRefresh(allFiles, controller);
-    final showHeaders =
-        groups.length > 1 || (groups.isNotEmpty && !groups.first.isRoot);
-
     final visibleGroups = groups.where((g) => g.files.isNotEmpty).toList();
 
+    // Same tiles as the Scripts tab.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < visibleGroups.length; i++) ...[
-          if (i > 0) const SizedBox(height: 12),
-          _buildScriptSubGroupColumn(
-            controller,
-            visibleGroups[i],
-            crossAxisCount,
-            spacing,
-            tileWidth,
-            showHeaders,
+          if (i > 0) const SizedBox(height: 16),
+          ScriptGroupSection(
+            group: visibleGroups[i],
+            iconFor: (script) {
+              final packageName = _extractScriptPackage(script);
+              if (packageName == null) return null;
+              return controller.iconFor(packageName) ??
+                  _scriptCachedIcons[packageName];
+            },
+            onChanged: _loadScriptGroups,
           ),
         ],
       ],
-    );
-  }
-
-  Widget _buildScriptSubGroupColumn(
-    AppIconController controller,
-    ScriptGroup group,
-    int cols,
-    double spacing,
-    double tileWidth,
-    bool showHeaders,
-  ) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: context.appTextSecondary.withValues(alpha: 0.18),
-          width: 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (showHeaders)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10, left: 10, right: 10),
-              child: Row(
-                children: [
-                  Icon(
-                    group.isRoot
-                        ? Icons.folder_special_outlined
-                        : Icons.folder_outlined,
-                    size: 15,
-                    color: context.appTextPrimary,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      group.name,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: context.appTextPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.2,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${group.files.length}',
-                    style: TextStyle(
-                      color: context.appTextSecondary.withValues(alpha: 0.75),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: _buildScriptGrid(
-              controller,
-              group.files,
-              cols.clamp(1, 12),
-              spacing,
-              tileWidth,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildScriptGrid(
-    AppIconController controller,
-    List<File> scripts,
-    int crossAxisCount,
-    double spacing,
-    double tileWidth,
-  ) {
-    final tileHeight = tileWidth / 1.0;
-    return Wrap(
-      spacing: spacing,
-      runSpacing: spacing,
-      children: scripts.map((script) {
-        final name = p.basenameWithoutExtension(script.path);
-        final packageName = _extractScriptPackage(script);
-        final iconFile =
-            _iconFromController(controller, packageName) ??
-            _scriptCachedIcons[packageName];
-        return SizedBox(
-          width: tileWidth,
-          height: tileHeight,
-          child: ScriptTile(
-            name: name,
-            tileWidth: tileWidth,
-            iconFile: iconFile,
-            onTap: () => _launchScript(script),
-          ),
-        );
-      }).toList(),
     );
   }
 
@@ -810,7 +694,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     required int count,
     required bool collapsed,
     required VoidCallback? onToggle,
-    required Widget child,
+    required Widget content,
     required Color accentColor,
     VoidCallback? onRename,
     VoidCallback? onDelete,
@@ -820,84 +704,24 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     final headerColor = accentColor;
     final isCollapsible = onToggle != null;
     final showExpandedContent = !isCollapsible || !collapsed;
-    final borderRadius = BorderRadius.circular(_kGroupHeaderBorderRadius);
 
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        border: Border.all(color: headerColor.withValues(alpha: 0.3), width: 1),
-      ),
-      child: Column(
-        children: [
-          InkWell(
-            onTap: onToggle,
-            borderRadius: borderRadius,
-            child: Container(
-              padding: const EdgeInsets.all(_kGroupHeaderPadding),
-              decoration: BoxDecoration(
-                color: headerColor.withValues(alpha: 0.1),
-                borderRadius: showExpandedContent
-                    ? const BorderRadius.only(
-                        topLeft: Radius.circular(_kGroupHeaderBorderRadius),
-                        topRight: Radius.circular(_kGroupHeaderBorderRadius),
-                      )
-                    : borderRadius,
-                border: showExpandedContent
-                    ? Border(
-                        bottom: BorderSide(
-                          color: headerColor.withValues(alpha: 0.25),
-                          width: 1,
-                        ),
-                      )
-                    : null,
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: headerColor.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(icon, size: 18, color: headerColor),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            title,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: context.appTextPrimary,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: headerColor.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            '$count',
-                            style: TextStyle(
-                              color: headerColor,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+    // Slivers so only the tiles on screen get built. The 1 px padding keeps
+    // the content inside the border.
+    return DecoratedSliver(
+      decoration: panelDecoration(headerColor),
+      sliver: SliverPadding(
+        padding: const EdgeInsets.all(1),
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(
+              child: PanelSectionHeader(
+                icon: icon,
+                title: title,
+                count: count,
+                accentColor: headerColor,
+                open: showExpandedContent,
+                onTap: onToggle,
+                trailing: [
                   if (onRename != null || onDelete != null)
                     Container(
                       margin: const EdgeInsets.only(right: 4),
@@ -969,182 +793,162 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
                 ],
               ),
             ),
-          ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeInOut,
-            child: ConstrainedBox(
-              constraints: showExpandedContent
-                  ? const BoxConstraints()
-                  : const BoxConstraints(maxHeight: 0),
-              child: ClipRect(
-                child: Padding(
-                  padding: const EdgeInsets.only(
-                    top: 12,
-                    left: 24,
-                    right: 24,
-                    bottom: 24,
-                  ),
-                  child: child,
-                ),
-              ),
-            ),
-          ),
-        ],
+            if (showExpandedContent)
+              SliverPadding(padding: kPanelContentPadding, sliver: content),
+          ],
+        ),
       ),
     );
   }
 
+  /// Rows of [perRow] fixed-size tiles with [spacing] between tiles and rows,
+  /// built lazily.
   Widget _buildWrappedGrid(
     AppIconController controller,
     List<String> packages,
-    int crossAxisCount,
+    int perRow,
     double spacing,
     double tileWidth,
   ) {
     final tileHeight = tileWidth / 1.0;
-    return Wrap(
-      spacing: spacing,
-      runSpacing: spacing,
-      children: packages.map((pkg) {
-        final iconEntry = controller.icons[pkg];
-        final isSentinel = iconEntry?.path.isEmpty == true;
-        return SizedBox(
-          width: tileWidth,
-          height: tileHeight,
-          child: AppTile(
-            packageName: pkg,
-            label: (controller.labels[pkg]?.isNotEmpty == true)
-                ? controller.labels[pkg]!
-                : pkg,
-            iconFile: isSentinel ? null : iconEntry,
-            iconLoading: !controller.icons.containsKey(pkg),
-            tileWidth: tileWidth,
-            isFavorite: controller.isFavorite(pkg),
-            onTap: () => _launchApp(pkg),
-            onSecondaryTap: (position) =>
-                _showContextMenu(context, position, pkg, controller),
+    final rowCount = (packages.length + perRow - 1) ~/ perRow;
+    return SliverList.builder(
+      itemCount: rowCount,
+      itemBuilder: (context, row) {
+        final start = row * perRow;
+        final end = (start + perRow).clamp(0, packages.length);
+        return Padding(
+          padding: EdgeInsets.only(top: row == 0 ? 0 : spacing),
+          child: Row(
+            children: [
+              for (var i = start; i < end; i++) ...[
+                if (i > start) SizedBox(width: spacing),
+                SizedBox(
+                  width: tileWidth,
+                  height: tileHeight,
+                  child: _buildTile(controller, packages[i], tileWidth),
+                ),
+              ],
+            ],
           ),
         );
-      }).toList(),
+      },
     );
   }
 
-  Widget _buildHeader(
-    bool hasDevice,
+  Widget _buildTile(
     AppIconController controller,
-    int filteredCount,
+    String pkg,
+    double tileWidth,
   ) {
+    return AppTile(
+      key: ValueKey(pkg),
+      packageName: pkg,
+      label: controller.labelFor(pkg),
+      iconFile: controller.iconFor(pkg),
+      iconLoading: !controller.icons.containsKey(pkg),
+      tileWidth: tileWidth,
+      isFavorite: controller.isFavorite(pkg),
+      onTap: () => _launchApp(pkg),
+      onSecondaryTap: (position) =>
+          _showContextMenu(context, position, pkg, controller),
+    );
+  }
+
+  Widget _buildHeader(bool hasDevice, AppIconController controller) {
     final totalCount = controller.labels.length;
-    return Container(
-      color: context.appSurface,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-      child: Row(
-        children: [
-          // [LEFT SECTION - Icon, Title, Count]
-          Icon(Icons.grid_view, color: context.appPrimary, size: 22),
-          const SizedBox(width: 10),
-          Text(
-            'App Drawer',
-            style: TextStyle(
-              color: context.appTextPrimary,
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
+    final showTools = hasDevice && totalCount > 0;
+    final loading = controller.isLoading;
+    return PageHeader(
+      title: 'App Drawer',
+      actions: [
+        // Space is kept while idle so the actions do not shift when loading
+        // starts or ends.
+        SizedBox(
+          width: 16,
+          height: 16,
+          child: loading
+              ? CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: context.appPrimary,
+                  value: controller.total > 0
+                      ? controller.progress / controller.total
+                      : null,
+                )
+              : null,
+        ),
+        if (showTools)
+          SizedBox(
+            width: 240,
+            height: 40,
+            child: TextField(
+              controller: _searchController,
+              onChanged: (v) => setState(() => _searchQuery = v),
+              style: TextStyle(color: context.appTextPrimary, fontSize: 13),
+              decoration: InputDecoration(
+                hintText: 'Search apps...',
+                hintStyle: TextStyle(
+                  color: context.appTextSecondary,
+                  fontSize: 13,
+                ),
+                prefixIcon: Icon(
+                  Icons.search,
+                  color: context.appTextSecondary,
+                  size: 18,
+                ),
+                suffixIcon: _searchQuery.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        icon: Icon(
+                          Icons.close,
+                          color: context.appTextSecondary,
+                          size: 16,
+                        ),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      ),
+                filled: true,
+                fillColor: context.appInputFill,
+                contentPadding: EdgeInsets.zero,
+              ),
             ),
           ),
-          const SizedBox(width: 16),
-          if (totalCount > 0)
-            Text(
-              '$filteredCount / $totalCount apps',
-              style: TextStyle(color: context.appTextSecondary, fontSize: 13),
+        // Disabled rather than hidden while loading, so nothing jumps.
+        if (showTools)
+          Tooltip(
+            message: 'Fetch missing icons & labels',
+            child: IconButton(
+              icon: const Icon(Icons.cloud_download, size: 20),
+              color: context.appTextSecondary,
+              hoverColor: context.appHover,
+              onPressed: loading ? null : () => showFetchMissingDialog(context),
             ),
-
-          // [CENTER SPACING]
-          const Spacer(),
-
-          // [LOADING INDICATOR]
-          if (controller.isLoading) ...[
-            SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: context.appPrimary,
-                value: controller.total > 0
-                    ? controller.progress / controller.total
-                    : null,
-              ),
+          ),
+        if (showTools)
+          Tooltip(
+            message: 'Manage Groups',
+            child: IconButton(
+              icon: const Icon(Icons.folder_outlined, size: 20),
+              color: context.appTextSecondary,
+              hoverColor: context.appHover,
+              onPressed: loading
+                  ? null
+                  : () => showManageGroupsDialog(context, controller),
             ),
-            const SizedBox(width: 12),
-          ],
-
-          // [SEARCH BAR - Centered with larger size]
-          if (hasDevice && totalCount > 0)
-            SizedBox(
-              width: 240,
-              height: 40,
-              child: TextField(
-                onChanged: (v) => setState(() => _searchQuery = v),
-                style: TextStyle(color: context.appTextPrimary, fontSize: 13),
-                decoration: InputDecoration(
-                  hintText: 'Search apps...',
-                  hintStyle: TextStyle(
-                    color: context.appTextSecondary,
-                    fontSize: 13,
-                  ),
-                  prefixIcon: Icon(
-                    Icons.search,
-                    color: context.appTextSecondary,
-                    size: 18,
-                  ),
-                  filled: true,
-                  fillColor: context.appInputFill,
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
+          ),
+        if (hasDevice)
+          Tooltip(
+            message: 'Reload apps',
+            child: IconButton(
+              icon: Icon(Icons.refresh, color: context.appTextSecondary),
+              onPressed: _reload,
+              splashRadius: 18,
             ),
-          const SizedBox(width: 12),
-
-          // [Cloud download button]
-          if (!controller.isLoading && hasDevice && totalCount > 0)
-            Tooltip(
-              message: 'Fetch missing icons & labels',
-              child: IconButton(
-                icon: const Icon(Icons.cloud_download, size: 20),
-                color: context.appTextSecondary,
-                hoverColor: context.appHover,
-                onPressed: () => showFetchMissingDialog(context),
-              ),
-            ),
-          if (!controller.isLoading && hasDevice && totalCount > 0)
-            const SizedBox(width: 4),
-
-          // [Manage groups button]
-          if (!controller.isLoading && hasDevice && totalCount > 0)
-            Tooltip(
-              message: 'Manage Groups',
-              child: IconButton(
-                icon: const Icon(Icons.folder_outlined, size: 20),
-                color: context.appTextSecondary,
-                hoverColor: context.appHover,
-                onPressed: () => showManageGroupsDialog(context, controller),
-              ),
-            ),
-          if (!controller.isLoading && hasDevice && totalCount > 0)
-            const SizedBox(width: 8),
-
-          // [Reload button]
-          if (hasDevice)
-            Tooltip(
-              message: 'Reload apps',
-              child: IconButton(
-                icon: Icon(Icons.refresh, color: context.appTextSecondary),
-                onPressed: _reload,
-                splashRadius: 18,
-              ),
-            ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 
@@ -1153,7 +957,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     final status = controller.progressStatus;
     return Container(
       color: context.appSurface,
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1164,7 +968,10 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
                     value: hasProgress
-                        ? (controller.progress / controller.total).clamp(0.0, 1.0)
+                        ? (controller.progress / controller.total).clamp(
+                            0.0,
+                            1.0,
+                          )
                         : null,
                     minHeight: 6,
                     backgroundColor: context.appDivider,
@@ -1189,7 +996,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
             const SizedBox(height: 4),
             Text(
               status,
-              style: TextStyle(color: context.appTextSecondary, fontSize: 11),
+              style: TextStyle(color: context.appTextSecondary, fontSize: 12),
               overflow: TextOverflow.ellipsis,
             ),
           ],
@@ -1255,11 +1062,11 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
                   'Choose how to load app data',
                   style: TextStyle(
                     color: context.appTextPrimary,
-                    fontSize: 18,
+                    fontSize: 16,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
                   'Select a method below, then tap Load Apps.',
                   style: TextStyle(
@@ -1275,9 +1082,8 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
                     CheckboxRow(
                       label: 'Auto-install via ADB',
                       value: _helperApkAutoInstall,
-                      onChanged: (v) => setState(
-                        () => _helperApkAutoInstall = v ?? false,
-                      ),
+                      onChanged: (v) =>
+                          setState(() => _helperApkAutoInstall = v ?? false),
                     ),
                     const SizedBox(height: 8),
                     InkWell(
@@ -1295,7 +1101,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
                               'Source: github.com/GeorgeEnglezos/android-icon-label-exporter-apk',
                               style: TextStyle(
                                 color: context.appTextSecondary,
-                                fontSize: 11,
+                                fontSize: 12,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -1316,13 +1122,13 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
                     label: const Text(
                       'Load Apps',
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     style: FilledButton.styleFrom(
                       backgroundColor: context.appPrimary,
-                      foregroundColor: Colors.white,
+                      foregroundColor: context.appOnPrimary,
                       padding: const EdgeInsets.symmetric(horizontal: 32),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
@@ -1344,7 +1150,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
       builder: (context, snap) {
         final path = snap.data ?? '...';
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
             color: context.appSurface,
             borderRadius: BorderRadius.circular(10),
@@ -1352,7 +1158,11 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
           ),
           child: Row(
             children: [
-              Icon(Icons.folder_open, size: 16, color: context.appTextSecondary),
+              Icon(
+                Icons.folder_open,
+                size: 16,
+                color: context.appTextSecondary,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -1362,17 +1172,16 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
                       'Manual icon folder',
                       style: TextStyle(
                         color: context.appTextSecondary,
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       path,
-                      style: TextStyle(
+                      style: kMonoStyle.copyWith(
                         color: context.appTextPrimary,
-                        fontSize: 11,
-                        fontFamily: 'monospace',
+                        fontSize: 12,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -1381,7 +1190,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
                       'Drop PNG icons named by package name and edit _labels.json to add app names manually.',
                       style: TextStyle(
                         color: context.appTextSecondary,
-                        fontSize: 11,
+                        fontSize: 12,
                         height: 1.4,
                       ),
                     ),
@@ -1445,13 +1254,12 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Divider(height: 1, thickness: 1, color: context.appDivider),
             InkWell(
               onTap: () => setState(() => _commandExpanded = !_commandExpanded),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
-                  vertical: 10,
+                  vertical: 8,
                 ),
                 child: Row(
                   children: [
@@ -1489,35 +1297,39 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
                         onFocusChange: (hasFocus) {
                           if (!hasFocus && _cmdDirty) _saveCommand();
                         },
-                        child: TextField(
-                          controller: _cmdController,
-                          onChanged: (_) => setState(() => _cmdDirty = true),
-                          onEditingComplete: () {
-                            if (_cmdDirty) _saveCommand();
-                            FocusScope.of(context).unfocus();
-                          },
-                          style: TextStyle(
-                            color: context.appTextPrimary,
-                            fontSize: 13,
-                            fontFamily: 'monospace',
-                          ),
-                          decoration: InputDecoration(
-                            hintText: defaultCmd,
-                            hintStyle: TextStyle(
-                              color: context.appTextSecondary,
+                        // The visible title sits outside the field, so a
+                        // screen reader gets the name from here.
+                        child: Semantics(
+                          label: 'App Launch Command',
+                          child: TextField(
+                            controller: _cmdController,
+                            onChanged: (_) => setState(() => _cmdDirty = true),
+                            onEditingComplete: () {
+                              if (_cmdDirty) _saveCommand();
+                              FocusScope.of(context).unfocus();
+                            },
+                            style: kMonoStyle.copyWith(
+                              color: context.appTextPrimary,
                               fontSize: 13,
                             ),
-                            filled: true,
-                            fillColor: context.appInputFill,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
+                            decoration: InputDecoration(
+                              hintText: defaultCmd,
+                              hintStyle: TextStyle(
+                                color: context.appTextSecondary,
+                                fontSize: 13,
+                              ),
+                              filled: true,
+                              fillColor: context.appInputFill,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                     Tooltip(
                       message: 'Reset to default',
                       child: IconButton(

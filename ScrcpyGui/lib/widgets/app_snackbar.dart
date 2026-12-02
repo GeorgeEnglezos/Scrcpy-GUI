@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/color_preset.dart';
 
 /// Unified feedback colors for the app's snackbars.
 enum AppSnackBarType {
@@ -29,21 +30,35 @@ Color? _colorFor(AppSnackBarType type) => switch (type) {
 /// Shows a snackbar with the app's standard color per [type].
 ///
 /// [clearFirst] removes any currently visible snackbars first (used when a
-/// progress notice is superseded by the result message).
+/// progress notice is superseded by the result message). [actionLabel] with
+/// [onAction] adds a button such as Undo; the snackbar still times out.
 void showAppSnackBar(
   BuildContext context,
   String message, {
   AppSnackBarType type = AppSnackBarType.info,
   Duration duration = const Duration(seconds: 4),
   bool clearFirst = false,
+  String? actionLabel,
+  VoidCallback? onAction,
 }) {
   final messenger = ScaffoldMessenger.of(context);
   if (clearFirst) messenger.clearSnackBars();
+  final background = _colorFor(type);
+  final foreground = background == null ? null : onColor(background);
   messenger.showSnackBar(
     SnackBar(
-      content: Text(message),
-      backgroundColor: _colorFor(type),
+      content: Text(message, style: TextStyle(color: foreground)),
+      backgroundColor: background,
       duration: duration,
+      // A SnackBar with an action stays until dismissed unless told otherwise.
+      persist: false,
+      action: actionLabel == null || onAction == null
+          ? null
+          : SnackBarAction(
+              label: actionLabel,
+              textColor: foreground,
+              onPressed: onAction,
+            ),
     ),
   );
 }

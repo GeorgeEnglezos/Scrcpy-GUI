@@ -7,7 +7,10 @@ import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
 import '../services/log_service.dart';
+import '../services/shell_runner.dart';
 import '../theme/app_theme_colors.dart';
+import '../widgets/page_header.dart';
+import '../theme/app_constants.dart';
 
 class LogsPage extends StatefulWidget {
   const LogsPage({super.key});
@@ -52,13 +55,45 @@ class _LogsPageState extends State<LogsPage> {
       _loadingFile = true;
       _selectedLogContent = null;
     });
-    final content = await file.readAsString();
-    if (mounted) {
+    String content;
+    try {
+      content = await file.readAsString();
+    } catch (e) {
+      LogService.error('LogsPage/selectFile', 'Failed to read log', err: e);
+      content = 'Could not read this log file: $e';
+    }
+    // A slower read of an earlier pick must not replace a newer one.
+    if (mounted && _selectedLogFile == file.path) {
       setState(() {
         _selectedLogContent = content;
         _loadingFile = false;
       });
     }
+  }
+
+  void _clearLive() {
+    final removed = LogService.clear();
+    if (removed.isEmpty) return;
+    showAppSnackBar(
+      context,
+      'Cleared ${removed.length} log entr${removed.length == 1 ? 'y' : 'ies'}',
+      duration: const Duration(seconds: 5),
+      clearFirst: true,
+      actionLabel: 'Undo',
+      onAction: () => LogService.restore(removed),
+    );
+  }
+
+  void _copyShown() {
+    final text = _selectedLogFile == null
+        ? LogService.formatEntries(LogService.entries)
+        : _selectedLogContent ?? '';
+    Clipboard.setData(ClipboardData(text: text));
+    showAppSnackBar(
+      context,
+      'Copied to clipboard',
+      type: AppSnackBarType.neutral,
+    );
   }
 
   void _selectLive() {
@@ -97,43 +132,36 @@ class _LogsPageState extends State<LogsPage> {
   Widget build(BuildContext context) {
     context.watch<LogService>();
     final liveEntries = LogService.entries;
+    final logFolder = LogService.logFolderPath;
 
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Scaffold(
+      backgroundColor: context.appBackground,
+      body: Column(
         children: [
-          // Header
-          Row(
-            children: [
-              const Icon(Icons.receipt_long, size: 20),
-              const SizedBox(width: 8),
-              const Text(
-                'Logs',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              const Spacer(),
+          PageHeader(
+            title: 'Logs',
+            actions: [
               if (_selectedLogFile == null)
                 IconButton(
-                  onPressed: LogService.clear,
+                  onPressed: _clearLive,
                   icon: const Icon(Icons.delete_outline),
                   tooltip: 'Clear current session logs',
                 ),
-              if (_selectedLogContent != null)
-                IconButton(
-                  onPressed: () {
-                    Clipboard.setData(
-                      ClipboardData(text: _selectedLogContent!),
-                    );
-                    showAppSnackBar(
-                      context,
-                      'Copied to clipboard',
-                      type: AppSnackBarType.neutral,
-                    );
-                  },
-                  icon: const Icon(Icons.copy),
-                  tooltip: 'Copy log to clipboard',
-                ),
+              IconButton(
+                onPressed:
+                    _selectedLogFile == null || _selectedLogContent != null
+                    ? _copyShown
+                    : null,
+                icon: const Icon(Icons.copy),
+                tooltip: 'Copy log to clipboard',
+              ),
+              IconButton(
+                onPressed: logFolder == null
+                    ? null
+                    : () => ShellRunner.openFolder(logFolder),
+                icon: const Icon(Icons.folder_open),
+                tooltip: 'Open folder',
+              ),
               IconButton(
                 onPressed: _refreshFileList,
                 icon: const Icon(Icons.refresh),
@@ -141,78 +169,85 @@ class _LogsPageState extends State<LogsPage> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          const Divider(),
-          const SizedBox(height: 8),
-
-          // Body: file list + content
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // ── Left: file list ─────────────────────────────────────────
-                SizedBox(
-                  width: 200,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Live session entry
-                      _FileListTile(
-                        label: 'Current session',
-                        icon: Icons.circle,
-                        iconColor: Colors.greenAccent,
-                        selected: _selectedLogFile == null,
-                        onTap: _selectLive,
-                      ),
-                      const SizedBox(height: 4),
-                      const Divider(),
-                      const SizedBox(height: 4),
-                      if (_logFiles.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            'No saved logs',
-                            style: TextStyle(
-                              color: context.appTextSecondary,
-                              fontSize: 12,
-                            ),
-                          ),
-                        )
-                      else
-                        Expanded(
-                          child: ListView.builder(
-                            itemCount: _logFiles.length,
-                            itemBuilder: (context, i) {
-                              final file = _logFiles[i];
-                              return _FileListTile(
-                                label: _friendlyName(file.path),
-                                icon: Icons.description_outlined,
-                                selected: _selectedLogFile == file.path,
-                                onTap: () => _selectFile(file),
-                              );
-                            },
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Body: file list + content
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // ── Left: file list ─────────────────────────────────────────
+                        SizedBox(
+                          width: 200,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Live session entry
+                              _FileListTile(
+                                label: 'Current session',
+                                icon: Icons.circle,
+                                iconColor: Colors.greenAccent,
+                                selected: _selectedLogFile == null,
+                                onTap: _selectLive,
+                              ),
+                              const SizedBox(height: 4),
+                              const Divider(),
+                              const SizedBox(height: 4),
+                              if (_logFiles.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: Text(
+                                    'No saved logs',
+                                    style: TextStyle(
+                                      color: context.appTextSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                )
+                              else
+                                Expanded(
+                                  child: ListView.builder(
+                                    itemCount: _logFiles.length,
+                                    itemBuilder: (context, i) {
+                                      final file = _logFiles[i];
+                                      return _FileListTile(
+                                        label: _friendlyName(file.path),
+                                        icon: Icons.description_outlined,
+                                        selected: _selectedLogFile == file.path,
+                                        onTap: () => _selectFile(file),
+                                      );
+                                    },
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                    ],
+
+                        const SizedBox(width: 16),
+                        const VerticalDivider(),
+                        const SizedBox(width: 16),
+
+                        // ── Right: content ───────────────────────────────────────────
+                        Expanded(
+                          child: _selectedLogFile == null
+                              ? _LiveView(
+                                  entries: liveEntries,
+                                  levelColor: (level) =>
+                                      _levelColor(level, context),
+                                )
+                              : _loadingFile
+                              ? const Center(child: CircularProgressIndicator())
+                              : _FileView(content: _selectedLogContent ?? ''),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-
-                const SizedBox(width: 16),
-                const VerticalDivider(),
-                const SizedBox(width: 16),
-
-                // ── Right: content ───────────────────────────────────────────
-                Expanded(
-                  child: _selectedLogFile == null
-                      ? _LiveView(
-                          entries: liveEntries,
-                          levelColor: (level) => _levelColor(level, context),
-                        )
-                      : _loadingFile
-                      ? const Center(child: CircularProgressIndicator())
-                      : _FileView(content: _selectedLogContent ?? ''),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -241,10 +276,12 @@ class _FileListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textColor = context.appTextSecondary;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
         onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           decoration: BoxDecoration(
@@ -256,7 +293,7 @@ class _FileListTile extends StatelessWidget {
           child: Row(
             children: [
               Icon(icon, size: 14, color: iconColor ?? textColor),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   label,
@@ -298,7 +335,15 @@ class _LiveViewState extends State<_LiveView> {
   @override
   void didUpdateWidget(_LiveView old) {
     super.didUpdateWidget(old);
-    if (widget.entries.length != old.entries.length) {
+    // Follow new lines only while the view is at the bottom, so reading
+    // older lines is not interrupted.
+    final atBottom =
+        !_scroll.hasClients ||
+        _scroll.position.pixels >= _scroll.position.maxScrollExtent - 24;
+    if (atBottom &&
+        // Length stops changing once the list is capped, so compare the
+        // newest entry instead.
+        !identical(widget.entries.lastOrNull, old.entries.lastOrNull)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scroll.hasClients) {
           _scroll.animateTo(
@@ -340,18 +385,16 @@ class _LiveViewState extends State<_LiveView> {
             children: [
               Text(
                 ts,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontFamily: 'monospace',
+                style: kMonoStyle.copyWith(
+                  fontSize: 12,
                   color: context.appTextSecondary,
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 '[${e.level.name.toUpperCase().padRight(5)}]',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontFamily: 'monospace',
+                style: kMonoStyle.copyWith(
+                  fontSize: 12,
                   color: color,
                   fontWeight: FontWeight.bold,
                 ),
@@ -359,20 +402,18 @@ class _LiveViewState extends State<_LiveView> {
               const SizedBox(width: 8),
               Text(
                 '${e.source}:',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontFamily: 'monospace',
+                style: kMonoStyle.copyWith(
+                  fontSize: 12,
                   color: color,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
               Expanded(
                 child: SelectableText(
                   e.message,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontFamily: 'monospace',
+                  style: kMonoStyle.copyWith(
+                    fontSize: 12,
                     color: color,
                   ),
                 ),
@@ -404,9 +445,8 @@ class _FileView extends StatelessWidget {
     return SingleChildScrollView(
       child: SelectableText(
         content,
-        style: TextStyle(
-          fontSize: 11,
-          fontFamily: 'monospace',
+        style: kMonoStyle.copyWith(
+          fontSize: 12,
           color: context.appTextSecondary,
         ),
       ),

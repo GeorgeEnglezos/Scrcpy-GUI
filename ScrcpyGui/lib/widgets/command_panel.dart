@@ -19,13 +19,13 @@ import '../utils/command_syntax_highlighter.dart';
 /// - Copy to clipboard functionality
 /// - Optional delete action
 /// - Optional download action
-/// - Tap interaction support
+/// - Optional Run button
 ///
 /// Example:
 /// ```dart
 /// CommandPanel(
 ///   command: 'scrcpy --record output.mp4 --audio-codec opus',
-///   onTap: () => executeCommand(),
+///   onRun: () => executeCommand(),
 ///   onDelete: () => deleteCommand(),
 ///   showDelete: true,
 /// )
@@ -38,11 +38,18 @@ class CommandPanel extends StatelessWidget {
   /// clipboard. When omitted, [command] is used for both display and actions.
   final String? displayCommand;
 
-  /// Callback when the panel is tapped
-  final VoidCallback? onTap;
+  /// Builds the text Copy puts on the clipboard at the moment it is pressed;
+  /// [command] when omitted.
+  final String Function()? copyText;
 
   /// Optional leading content shown before the command text.
   final Widget? leading;
+
+  /// Shows a Run button when set.
+  final VoidCallback? onRun;
+
+  /// False runs only from the Run button, not from a click on the row.
+  final bool runOnRowTap;
 
   /// Callback for the delete button
   final VoidCallback? onDelete;
@@ -53,16 +60,30 @@ class CommandPanel extends StatelessWidget {
   /// Whether to show the delete button
   final bool showDelete;
 
+  /// Tooltip of the delete button.
+  final String deleteTooltip;
+
+  /// Short text shown before the buttons, such as a run count.
+  final String? note;
+
+  /// False keeps the download button visible but disabled.
+  final bool downloadEnabled;
+
   /// Creates a command display panel.
   const CommandPanel({
     super.key,
     required this.command,
     this.displayCommand,
+    this.copyText,
     this.leading,
-    this.onTap,
+    this.onRun,
+    this.runOnRowTap = true,
     this.onDelete,
     this.onDownload,
     this.showDelete = true,
+    this.deleteTooltip = 'Delete',
+    this.note,
+    this.downloadEnabled = true,
   });
 
   @override
@@ -70,8 +91,10 @@ class CommandPanel extends StatelessWidget {
     final panelColor = context.appCommandSurface;
     final primaryTextColor = context.appTextPrimary;
     final secondaryTextColor = context.appTextSecondary;
+    final note = this.note;
     return InkWell(
-      onTap: onTap,
+      // A row with a Run button also runs when the row itself is clicked.
+      onTap: runOnRowTap ? onRun : null,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
@@ -84,7 +107,7 @@ class CommandPanel extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 10)],
+            if (leading != null) ...[leading!, const SizedBox(width: 8)],
             Expanded(
               child: Container(
                 padding: const EdgeInsets.all(2),
@@ -99,6 +122,8 @@ class CommandPanel extends StatelessWidget {
                       commandColor: primaryTextColor,
                       valueColor: secondaryTextColor,
                       unknownFlagColor: primaryTextColor,
+                      primaryColor: context.appPrimary,
+                      surfaceColor: panelColor,
                     ),
                   ),
                 ),
@@ -107,14 +132,34 @@ class CommandPanel extends StatelessWidget {
             const SizedBox(width: 12),
             Row(
               children: [
+                if (note != null) ...[
+                  Text(
+                    note,
+                    style: TextStyle(color: secondaryTextColor, fontSize: 12),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                if (onRun != null) ...[
+                  OutlinedButton.icon(
+                    onPressed: onRun,
+                    icon: const Icon(Icons.play_arrow, size: 18),
+                    label: const Text('Run'),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 IconButton(
                   icon: const Icon(Icons.copy),
                   tooltip: "Copy to clipboard",
                   iconSize: 20,
-                  padding: const EdgeInsets.all(4),
-                  constraints: const BoxConstraints(),
+                  padding: const EdgeInsets.all(8),
+                  constraints: const BoxConstraints(
+                    minWidth: 36,
+                    minHeight: 36,
+                  ),
                   onPressed: () {
-                    Clipboard.setData(ClipboardData(text: command));
+                    Clipboard.setData(
+                      ClipboardData(text: copyText?.call() ?? command),
+                    );
                     showAppSnackBar(
                       context,
                       'Command copied to clipboard',
@@ -127,24 +172,34 @@ class CommandPanel extends StatelessWidget {
                   const SizedBox(width: 8),
                   IconButton(
                     icon: const Icon(Icons.download),
-                    tooltip: "Download BAT",
+                    tooltip: downloadEnabled
+                        ? "Download BAT"
+                        : "Fix the listed issues first",
                     iconSize: 20,
-                    padding: const EdgeInsets.all(4),
-                    constraints: const BoxConstraints(),
-                    onPressed: onDownload,
+                    padding: const EdgeInsets.all(8),
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    onPressed: downloadEnabled ? onDownload : null,
                   ),
                 ],
                 if (showDelete && onDelete != null) ...[
                   const SizedBox(width: 8),
                   IconButton(
                     icon: const Icon(Icons.delete),
-                    tooltip: "Delete",
+                    tooltip: deleteTooltip,
                     iconSize: 20,
-                    padding: const EdgeInsets.all(4),
-                    constraints: const BoxConstraints(),
+                    padding: const EdgeInsets.all(8),
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
                     onPressed: onDelete,
                   ),
-                ],
+                ] else if (onRun != null)
+                  // Keeps Run in the same column as rows that can be deleted.
+                  const SizedBox(width: 36),
               ],
             ),
           ],

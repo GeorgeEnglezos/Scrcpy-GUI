@@ -59,11 +59,7 @@ class AppDirectories {
 
   static Future<AppDirectories> _resolveOnce() async {
     final dirs = _forPlatform();
-
-    // A set because Windows and macOS point all three at the same folder.
-    for (final path in {dirs.config, dirs.cache, dirs.state}) {
-      await Directory(path).create(recursive: true);
-    }
+    await createFolders(dirs);
 
     if (Platform.isLinux) {
       final home = Platform.environment['HOME'];
@@ -76,6 +72,27 @@ class AppDirectories {
     }
 
     return dirs;
+  }
+
+  /// The recordings folder is included because `--record=` falls back to it
+  /// while the Recordings setting is empty. It can live in a folder the app
+  /// may not write to (the user's Videos on Linux), so failing there is
+  /// logged instead of stopping the app from starting.
+  @visibleForTesting
+  static Future<void> createFolders(AppDirectories dirs) async {
+    // A set because Windows and macOS point all three at the same folder.
+    for (final path in {dirs.config, dirs.cache, dirs.state}) {
+      await Directory(path).create(recursive: true);
+    }
+    try {
+      await Directory(dirs.recordings).create(recursive: true);
+    } catch (e) {
+      LogService.error(
+        'AppDirectories',
+        'Could not create ${dirs.recordings}',
+        err: e,
+      );
+    }
   }
 
   static AppDirectories _forPlatform() {

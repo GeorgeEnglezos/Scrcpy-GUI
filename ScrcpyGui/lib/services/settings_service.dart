@@ -23,12 +23,27 @@ class SettingsService {
 
   static AppSettings? get currentSettings => _cachedSettings;
 
+  /// Messages about damaged files found while loading, shown once at startup.
+  static final List<String> _loadWarnings = [];
+
+  /// Damaged files that could not be backed up. They are never written, so
+  /// the only copy of the user's data is not replaced with defaults.
+  static final Set<String> _unbackedFiles = {};
+
+  /// Returns the pending load warnings and clears them, so each is shown once.
+  List<String> takeLoadWarnings() {
+    final taken = List<String>.of(_loadWarnings);
+    _loadWarnings.clear();
+    return taken;
+  }
+
   /// Test-only: injects [settings] as the cached settings so pure helpers
   /// that read [currentSettings] can be exercised without disk I/O.
   @visibleForTesting
   static void debugSetSettings(AppSettings? settings) =>
       _cachedSettings = settings;
-  static AppDrawerSettings? get currentAppDrawerSettings => _cachedAppDrawerSettings;
+  static AppDrawerSettings? get currentAppDrawerSettings =>
+      _cachedAppDrawerSettings;
 
   /// Fires when [AppSettings] is persisted. Subscribe to be notified of
   /// changes that affect the app shell (boot tab, panel order, scrcpy
@@ -48,46 +63,68 @@ class SettingsService {
 
   /// Load settings from disk
   Future<AppSettings> loadSettings() async {
-    if (_cachedSettings != null) return _cachedSettings!;
+    final cached = _cachedSettings;
+    if (cached != null) return cached;
 
     final settingsDir = await getSettingsDirectory();
     final settingsFile = File(p.join(settingsDir, _settingsFileName));
 
-    if (await settingsFile.exists()) {
-      final jsonString = await settingsFile.readAsString();
-      final loaded = AppSettings.fromJsonString(jsonString);
-
-      // Migration: drop deprecated panels and add any newly-introduced ones.
-      final migrated = migratePanels(loaded);
-      _cachedSettings = migrated;
-
-      // Persist only if migration actually produced a different list, to
-      // avoid a useless write (and listener fire) on every cold start.
-      if (!_panelOrderEquals(loaded.panelOrder, migrated.panelOrder)) {
-        await saveSettings(migrated);
-      }
-    } else {
-      _cachedSettings = AppSettings.defaultSettings();
-      await saveSettings(_cachedSettings!);
+    if (!await settingsFile.exists()) {
+      final defaults = AppSettings.defaultSettings();
+      await saveSettings(defaults);
+      return defaults;
     }
 
-    return _cachedSettings!;
+    final AppSettings loaded;
+    try {
+      loaded = AppSettings.fromJsonString(await settingsFile.readAsString());
+    } catch (e) {
+      final backedUp = await backUpDamagedFile(settingsFile, 'settings', e);
+      // The file existed, so this is not a new install: skip the wizard.
+      final defaults = AppSettings.defaultSettings().copyWith(
+        setupCompleted: true,
+      );
+      if (backedUp) {
+        await saveSettings(defaults);
+      } else {
+        _cachedSettings = defaults;
+      }
+      return defaults;
+    }
+
+    // Migration: drop deprecated panels and add any newly-introduced ones.
+    final migrated = migratePanels(loaded);
+    _cachedSettings = migrated;
+
+    // Persist only if migration actually produced a different list, to
+    // avoid a useless write (and listener fire) on every cold start.
+    if (!_panelOrderEquals(loaded.panelOrder, migrated.panelOrder)) {
+      await saveSettings(migrated);
+    }
+    return migrated;
   }
 
-  /// Returns a copy of [settings] with deprecated panels removed and any
-  /// newly-introduced default panels appended. Pure: never mutates input.
+  /// Returns a copy of [settings] with deprecated and repeated panels removed
+  /// and any newly-introduced default panels appended. Pure: never mutates
+  /// input.
   @visibleForTesting
   AppSettings migratePanels(AppSettings settings) {
     const deprecatedPanelIds = {'shortcuts'};
     final defaults = buildDefaultPanels();
 
+    // A repeated id (hand-edited file) keeps its first entry.
+    final currentIds = <String>{};
     final retained = settings.panelOrder
-        .where((panel) => !deprecatedPanelIds.contains(panel.id))
+        .where(
+          (panel) =>
+              !deprecatedPanelIds.contains(panel.id) &&
+              currentIds.add(panel.id),
+        )
         .toList();
 
-    final currentIds = retained.map((p) => p.id).toSet();
-    final missing =
-        defaults.where((panel) => !currentIds.contains(panel.id)).toList();
+    final missing = defaults
+        .where((panel) => !currentIds.contains(panel.id))
+        .toList();
 
     if (missing.isEmpty) {
       // Length unchanged AND no deprecated entries removed → no change at all.
@@ -95,6 +132,40 @@ class SettingsService {
     }
 
     return settings.copyWith(panelOrder: [...retained, ...missing]);
+  }
+
+  /// Keeps an unreadable [file] as `<name>.bak` (replacing an older backup)
+  /// and queues a one-time message for the user. [what] names the file for
+  /// the user, e.g. "settings". Returns false when the backup failed; the
+  /// caller must then leave the original file alone.
+  Future<bool> backUpDamagedFile(File file, String what, Object error) async {
+    if (_unbackedFiles.contains(file.path)) return false;
+    final name = p.basename(file.path);
+    LogService.error(
+      'SettingsService/backUpDamagedFile',
+      'Could not read $name, keeping it as $name.bak',
+      err: error,
+    );
+    try {
+      await file.rename('${file.path}.bak');
+    } catch (e) {
+      LogService.error(
+        'SettingsService/backUpDamagedFile',
+        'Could not back up $name',
+        err: e,
+      );
+      _unbackedFiles.add(file.path);
+      _loadWarnings.add(
+        'Your $what file is damaged and could not be read. '
+        'It was left untouched; defaults are used for now.',
+      );
+      return false;
+    }
+    _loadWarnings.add(
+      'Your $what file was damaged and could not be read. '
+      'A copy was kept as $name.bak.',
+    );
+    return true;
   }
 
   bool _panelOrderEquals(List<PanelSettings> a, List<PanelSettings> b) {
@@ -118,28 +189,72 @@ class SettingsService {
       final settingsDir = await getSettingsDirectory();
       final settingsFile = File(p.join(settingsDir, _settingsFileName));
 
-      await _writeAtomically(settingsFile, settings.toJsonString());
+      await writeAtomically(settingsFile, settings.toJsonString());
       if (notify) _appSettingsNotifier.notify();
       return true;
     } catch (e) {
-      LogService.error('SettingsService/saveSettings', 'Failed to save settings', err: e);
+      LogService.error(
+        'SettingsService/saveSettings',
+        'Failed to save settings',
+        err: e,
+      );
       return false;
     }
   }
 
+  /// Saves the panel [panelId] changed by [update].
+  Future<bool> updatePanel(
+    String panelId,
+    PanelSettings Function(PanelSettings) update,
+  ) async {
+    final settings = _cachedSettings;
+    if (settings == null) return false;
+    final panels = [
+      for (final panel in settings.panelOrder)
+        panel.id == panelId ? update(panel) : panel,
+    ];
+    return saveSettings(settings.copyWith(panelOrder: panels));
+  }
+
   /// Writes via a temp file and a rename so a process killed mid-write leaves
-  /// the previous settings intact instead of a truncated file. Window geometry
-  /// saves land here on every move and resize, so a torn write is no longer a
-  /// once-in-a-blue-moon risk.
-  Future<void> _writeAtomically(File file, String contents) async {
+  /// the previous file intact. Skips files that are damaged and could not be
+  /// backed up. Writes to one file run one after another: two in flight would
+  /// share the .tmp file and the second rename would fail.
+  Future<void> writeAtomically(File file, String contents) {
+    final next = (_pendingWrites[file.path] ?? Future<void>.value())
+        .catchError((Object _) {})
+        .then((_) => _writeNow(file, contents));
+    _pendingWrites[file.path] = next;
+    return next;
+  }
+
+  static final Map<String, Future<void>> _pendingWrites = {};
+
+  Future<void> _writeNow(File file, String contents) async {
+    if (_unbackedFiles.contains(file.path)) return;
     final temp = File('${file.path}.tmp');
     await temp.writeAsString(contents, flush: true);
     await temp.rename(file.path);
   }
 
+  /// Test-only: points every settings file (and commands.json) at a temp
+  /// folder instead of the real config directory.
+  @visibleForTesting
+  static String? debugSettingsDirectory;
+
+  /// Test-only: forgets cached settings and pending load warnings.
+  @visibleForTesting
+  static void debugReset() {
+    _cachedSettings = null;
+    _cachedAppDrawerSettings = null;
+    _loadWarnings.clear();
+    _unbackedFiles.clear();
+    _pendingWrites.clear();
+  }
+
   /// Returns the app settings directory
   Future<String> getSettingsDirectory() async =>
-      (await AppDirectories.resolve()).config;
+      debugSettingsDirectory ?? (await AppDirectories.resolve()).config;
 
   /// Returns [settings] with any unset directory filled in from [dirs]. Pure:
   /// no disk access, and the input is never mutated.
@@ -156,8 +271,9 @@ class SettingsService {
     final downloads = settings.downloadsDirectory.isEmpty
         ? dirs.downloads
         : settings.downloadsDirectory;
-    final scripts =
-        settings.batDirectory.isEmpty ? downloads : settings.batDirectory;
+    final scripts = settings.batDirectory.isEmpty
+        ? downloads
+        : settings.batDirectory;
     // The location that holds the cache folder, not the folder itself, so an
     // existing <cache>/app_icons is still found.
     final appIcons = settings.appIconsDirectory.isEmpty
@@ -174,10 +290,9 @@ class SettingsService {
 
   /// Reset only the home page panel layout (order and per-panel properties).
   Future<void> resetPanelLayout() async {
-    if (_cachedSettings != null) {
-      await saveSettings(
-        _cachedSettings!.copyWith(panelOrder: buildDefaultPanels()),
-      );
+    final cached = _cachedSettings;
+    if (cached != null) {
+      await saveSettings(cached.copyWith(panelOrder: buildDefaultPanels()));
     }
   }
 
@@ -186,13 +301,12 @@ class SettingsService {
     final settingsDir = await getSettingsDirectory();
     final settingsFile = File(p.join(settingsDir, _settingsFileName));
 
-    // Delete the settings file
     if (await settingsFile.exists()) {
       await settingsFile.delete();
     }
+    _unbackedFiles.remove(settingsFile.path);
 
-    _cachedSettings = AppSettings.defaultSettings();
-    await saveSettings(_cachedSettings!);
+    await saveSettings(AppSettings.defaultSettings());
     await resetAppDrawerSettings();
   }
 
@@ -200,20 +314,29 @@ class SettingsService {
 
   /// Load app drawer settings from disk
   Future<AppDrawerSettings> loadAppDrawerSettings() async {
-    if (_cachedAppDrawerSettings != null) return _cachedAppDrawerSettings!;
+    final cached = _cachedAppDrawerSettings;
+    if (cached != null) return cached;
 
     final settingsDir = await getSettingsDirectory();
     final file = File(p.join(settingsDir, _appDrawerSettingsFileName));
 
     if (await file.exists()) {
-      final jsonString = await file.readAsString();
-      _cachedAppDrawerSettings = AppDrawerSettings.fromJsonString(jsonString);
-    } else {
-      _cachedAppDrawerSettings = AppDrawerSettings();
-      await saveAppDrawerSettings(_cachedAppDrawerSettings!);
+      try {
+        final loaded = AppDrawerSettings.fromJsonString(
+          await file.readAsString(),
+        );
+        _cachedAppDrawerSettings = loaded;
+        return loaded;
+      } catch (e) {
+        if (!await backUpDamagedFile(file, 'App Drawer settings', e)) {
+          return _cachedAppDrawerSettings = AppDrawerSettings();
+        }
+      }
     }
 
-    return _cachedAppDrawerSettings!;
+    final defaults = AppDrawerSettings();
+    await saveAppDrawerSettings(defaults);
+    return defaults;
   }
 
   /// Save app drawer settings to disk.
@@ -229,15 +352,15 @@ class SettingsService {
       final settingsDir = await getSettingsDirectory();
       final file = File(p.join(settingsDir, _appDrawerSettingsFileName));
 
-      if (!await file.exists()) {
-        await file.create(recursive: true);
-      }
-
-      await file.writeAsString(settings.toJsonString());
+      await writeAtomically(file, settings.toJsonString());
       _appDrawerNotifier.notify();
       return true;
     } catch (e) {
-      LogService.error('SettingsService/saveAppDrawerSettings', 'Failed to save app drawer settings', err: e);
+      LogService.error(
+        'SettingsService/saveAppDrawerSettings',
+        'Failed to save app drawer settings',
+        err: e,
+      );
       return false;
     }
   }
@@ -250,8 +373,8 @@ class SettingsService {
     if (await file.exists()) {
       await file.delete();
     }
+    _unbackedFiles.remove(file.path);
 
-    _cachedAppDrawerSettings = AppDrawerSettings();
-    await saveAppDrawerSettings(_cachedAppDrawerSettings!);
+    await saveAppDrawerSettings(AppDrawerSettings());
   }
 }

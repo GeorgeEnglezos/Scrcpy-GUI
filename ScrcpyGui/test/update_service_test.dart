@@ -63,4 +63,98 @@ void main() {
       expect(UpdateService.isVersionGreater('1.7.5', '1.7.4.1'), isTrue);
     });
   });
+
+  UpdateService result({
+    required String current,
+    String stable = '1.0.0',
+    String? nightly,
+  }) {
+    return UpdateService(
+      hasUpdate: UpdateService.isVersionGreater(stable, current),
+      latestVersion: stable,
+      currentVersion: current,
+      hasNightlyUpdate: nightly != null &&
+          UpdateService.isVersionGreater(nightly, current) &&
+          UpdateService.isVersionGreater(nightly, stable),
+      nightlyInfo: nightly == null ? null : ReleaseInfo(version: nightly),
+      stableInfo: ReleaseInfo(version: stable),
+    );
+  }
+
+  group('UpdateService.shouldOffer', () {
+    test('hides the version the user skipped', () {
+      expect(result(current: '1.7.0', stable: '1.8.0').shouldOffer('1.8.0'),
+          isFalse);
+    });
+
+    test('offers a newer version than the skipped one', () {
+      expect(result(current: '1.7.0', stable: '1.8.1').shouldOffer('1.8.0'),
+          isTrue);
+    });
+
+    test('offers nothing when up to date', () {
+      expect(result(current: '1.8.0', stable: '1.8.0').shouldOffer(''),
+          isFalse);
+    });
+  });
+
+  group('UpdateService.channelUpdate', () {
+    test('never offers a nightly to a stable build', () {
+      final r = result(
+        current: '1.7.0',
+        stable: '1.7.0',
+        nightly: '1.7.1-nightly.20260301.1',
+      );
+      expect(r.channelUpdate, isNull);
+    });
+
+    test('offers the newer stable to a stable build', () {
+      expect(
+        result(current: '1.7.0', stable: '1.8.0').channelUpdate?.version,
+        '1.8.0',
+      );
+    });
+
+    test('offers the newer nightly to a nightly build', () {
+      final r = result(
+        current: '1.7.1-nightly.20260301.1',
+        stable: '1.7.0',
+        nightly: '1.7.1-nightly.20260305.1',
+      );
+      expect(r.channelUpdate?.version, '1.7.1-nightly.20260305.1');
+    });
+
+    test('offers a newer stable to a nightly build with no newer nightly', () {
+      final r = result(current: '1.7.1-nightly.20260301.1', stable: '1.7.1');
+      expect(r.channelUpdate?.version, '1.7.1');
+    });
+  });
+
+  group('UpdateService.resourcesBannerRelease', () {
+    test('leaves a stable update to the app banner when it is on', () {
+      final r = result(current: '1.7.0', stable: '1.8.0');
+      expect(r.resourcesBannerRelease(startupCheckOn: true), isNull);
+      expect(
+        r.resourcesBannerRelease(startupCheckOn: false)?.version,
+        '1.8.0',
+      );
+    });
+
+    test('shows a nightly update even with the startup check on', () {
+      final r = result(
+        current: '1.7.1-nightly.20260301.1',
+        stable: '1.7.0',
+        nightly: '1.7.1-nightly.20260305.1',
+      );
+      expect(
+        r.resourcesBannerRelease(startupCheckOn: true)?.version,
+        '1.7.1-nightly.20260305.1',
+      );
+    });
+
+    test('shows nothing when there is no update', () {
+      final r = result(current: '1.8.0', stable: '1.8.0');
+      expect(r.resourcesBannerRelease(startupCheckOn: false), isNull);
+    });
+  });
 }
