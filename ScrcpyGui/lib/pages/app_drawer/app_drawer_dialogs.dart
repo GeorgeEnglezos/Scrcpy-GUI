@@ -306,6 +306,7 @@ void showManageGroupsDialog(
                                               ? ctx.appTextSecondary
                                               : ctx.appDivider,
                                         ),
+                                        tooltip: 'Move Up',
                                         onPressed: index > 0
                                             ? () {
                                                 controller.reorderGroup(
@@ -330,6 +331,7 @@ void showManageGroupsDialog(
                                               ? ctx.appTextSecondary
                                               : ctx.appDivider,
                                         ),
+                                        tooltip: 'Move Down',
                                         onPressed: index < groups.length - 1
                                             ? () {
                                                 controller.reorderGroup(

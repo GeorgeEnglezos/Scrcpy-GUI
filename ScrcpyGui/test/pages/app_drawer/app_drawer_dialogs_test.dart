@@ -93,6 +93,20 @@ void main() {
     });
   });
 
+  testWidgets('Manage Groups names its reorder arrows for screen readers', (
+    tester,
+  ) async {
+    final c = InMemoryController([AppGroup(name: 'A'), AppGroup(name: 'B')]);
+    await _pumpOpener(tester, c, (ctx) => showManageGroupsDialog(ctx, c));
+
+    await tester.tap(find.byTooltip('Move Down').first);
+    await tester.pumpAndSettle();
+    expect(_names(c), ['B', 'A']);
+    await tester.tap(find.byTooltip('Move Up').last);
+    await tester.pumpAndSettle();
+    expect(_names(c), ['A', 'B']);
+  });
+
   testWidgets('Manage Groups delete offers an Undo that restores the group', (
     tester,
   ) async {

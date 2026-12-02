@@ -230,6 +230,15 @@ class ScriptGroupSection extends StatelessWidget {
 }
 
 /// Opens the script editor (name and content). Returns true once saved.
+/// Creates a starter script in [directory] and opens it in the editor.
+/// Cancelling the editor leaves no file behind. Returns whether it was saved.
+Future<bool> createScriptAndEdit(BuildContext context, String directory) async {
+  final file = await ScriptRepository.createScript(directory);
+  final saved = context.mounted && await editScript(context, file);
+  if (!saved && await file.exists()) await file.delete();
+  return saved;
+}
+
 Future<bool> editScript(BuildContext context, File file) async {
   String content;
   try {

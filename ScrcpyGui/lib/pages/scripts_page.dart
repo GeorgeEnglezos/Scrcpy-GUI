@@ -222,7 +222,7 @@ class _ScriptsPageState extends State<ScriptsPage> {
   int get _scriptCount =>
       _batFileGroups.fold(0, (sum, g) => sum + g.files.length);
 
-  /// Creates an empty script with a free name and opens it in the editor.
+  /// Opens the editor on a new starter script; nothing is kept on Cancel.
   Future<void> _createScript() async {
     if (_currentDirectory.isEmpty) {
       showAppSnackBar(
@@ -233,9 +233,9 @@ class _ScriptsPageState extends State<ScriptsPage> {
       return;
     }
     try {
-      final file = await ScriptRepository.createScript(_currentDirectory);
-      await _loadBatFiles();
-      if (mounted && await editScript(context, file)) await _loadBatFiles();
+      if (await createScriptAndEdit(context, _currentDirectory)) {
+        await _loadBatFiles();
+      }
     } catch (e) {
       LogService.error('ScriptsPage/createScript', 'Failed to create', err: e);
       if (mounted) {

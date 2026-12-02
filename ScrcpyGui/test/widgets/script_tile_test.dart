@@ -64,4 +64,38 @@ void main() {
     await tapWithIo(tester, find.text('Cancel'));
     expect(saved, isFalse);
   });
+
+  Future<void> pumpNewScript(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      themedApp(
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => createScriptAndEdit(context, dir.path),
+              child: const Text('new'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tapWithIo(tester, find.text('new'));
+  }
+
+  testWidgets('cancelling a new script leaves no file behind', (tester) async {
+    await pumpNewScript(tester);
+    expect(dir.listSync(), hasLength(1));
+
+    await tapWithIo(tester, find.text('Cancel'));
+    expect(dir.listSync(), isEmpty);
+  });
+
+  testWidgets('saving a new script keeps it', (tester) async {
+    await pumpNewScript(tester);
+
+    await tapWithIo(tester, find.text('Save'));
+    expect(dir.listSync(), hasLength(1));
+  });
 }

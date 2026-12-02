@@ -1303,28 +1303,33 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
                         onFocusChange: (hasFocus) {
                           if (!hasFocus && _cmdDirty) _saveCommand();
                         },
-                        child: TextField(
-                          controller: _cmdController,
-                          onChanged: (_) => setState(() => _cmdDirty = true),
-                          onEditingComplete: () {
-                            if (_cmdDirty) _saveCommand();
-                            FocusScope.of(context).unfocus();
-                          },
-                          style: kMonoStyle.copyWith(
-                            color: context.appTextPrimary,
-                            fontSize: 13,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: defaultCmd,
-                            hintStyle: TextStyle(
-                              color: context.appTextSecondary,
+                        // The visible title sits outside the field, so a
+                        // screen reader gets the name from here.
+                        child: Semantics(
+                          label: 'App Launch Command',
+                          child: TextField(
+                            controller: _cmdController,
+                            onChanged: (_) => setState(() => _cmdDirty = true),
+                            onEditingComplete: () {
+                              if (_cmdDirty) _saveCommand();
+                              FocusScope.of(context).unfocus();
+                            },
+                            style: kMonoStyle.copyWith(
+                              color: context.appTextPrimary,
                               fontSize: 13,
                             ),
-                            filled: true,
-                            fillColor: context.appInputFill,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
+                            decoration: InputDecoration(
+                              hintText: defaultCmd,
+                              hintStyle: TextStyle(
+                                color: context.appTextSecondary,
+                                fontSize: 13,
+                              ),
+                              filled: true,
+                              fillColor: context.appInputFill,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
                             ),
                           ),
                         ),
