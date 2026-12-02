@@ -171,10 +171,7 @@ class _ScriptsPageState extends State<ScriptsPage> {
         child: Column(
           children: [
             PageHeader(
-              icon: Icons.terminal,
               title: Platform.isWindows ? 'Batch Scripts' : 'Shell Scripts',
-              subtitle:
-                  '$_scriptCount script${_scriptCount == 1 ? '' : 's'}, drop ${_scriptExtensions.join(' or ')} files here to add',
               actions: [
                 IconButton(
                   onPressed: _loadBatFiles,
@@ -218,9 +215,6 @@ class _ScriptsPageState extends State<ScriptsPage> {
       ),
     );
   }
-
-  int get _scriptCount =>
-      _batFileGroups.fold(0, (sum, g) => sum + g.files.length);
 
   /// Opens the editor on a new starter script; nothing is kept on Cancel.
   Future<void> _createScript() async {

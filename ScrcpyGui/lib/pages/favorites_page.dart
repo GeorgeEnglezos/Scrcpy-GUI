@@ -206,11 +206,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
       backgroundColor: context.appBackground,
       body: Column(
         children: [
-          const PageHeader(
-            icon: Icons.save,
-            title: 'Favorites',
-            subtitle: 'Saved and recent commands',
-          ),
+          const PageHeader(title: 'Favorites'),
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(32),

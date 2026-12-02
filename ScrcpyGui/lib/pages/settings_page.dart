@@ -265,7 +265,6 @@ class _SettingsPageState extends State<SettingsPage> {
       body: Column(
         children: [
           PageHeader(
-            icon: Icons.settings,
             title: 'Settings',
             actions: [
               ElevatedButton.icon(

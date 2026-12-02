@@ -102,11 +102,10 @@ void main() {
     }
   });
 
-  testWidgets('shows the shared header with the app count', (tester) async {
+  testWidgets('shows the shared header', (tester) async {
     await pumpPage(tester, 3);
 
     expect(find.byType(PageHeader), findsOneWidget);
-    expect(find.text('3 / 3 apps'), findsOneWidget);
   });
 
   testWidgets('search gets a clear button that empties it', (tester) async {
@@ -115,11 +114,11 @@ void main() {
 
     await tester.enterText(find.byType(TextField).first, 'pkg1');
     await tester.pump();
-    expect(find.text('1 / 3 apps'), findsOneWidget);
+    expect(find.byType(AppTile), findsOneWidget);
 
     await tester.tap(find.byTooltip('Clear search'));
     await tester.pump();
-    expect(find.text('3 / 3 apps'), findsOneWidget);
+    expect(find.byType(AppTile), findsNWidgets(3));
     expect(find.byTooltip('Clear search'), findsNothing);
   });
 
@@ -189,7 +188,7 @@ void main() {
 
     expect(find.text('Pinned'), findsNothing);
     expect(find.text('Hidden'), findsOneWidget);
-    expect(find.text('2 / 3 apps'), findsOneWidget);
+    expect(find.byType(AppTile), findsNWidgets(2));
     expect(find.text('App pkg1'), findsNothing);
 
     await tester.tap(find.text('Hidden'));

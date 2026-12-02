@@ -6,7 +6,6 @@ import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import '../models/scrcpy_shortcut.dart';
 import '../models/settings_model.dart';
 import '../theme/app_theme_colors.dart';
-import '../services/settings_service.dart';
 import '../widgets/page_header.dart';
 import '../widgets/surrounding_panel.dart';
 import '../theme/app_constants.dart';
@@ -31,11 +30,7 @@ class ShortcutsPage extends StatelessWidget {
       backgroundColor: context.appBackground,
       body: Column(
         children: [
-          PageHeader(
-            icon: Icons.keyboard,
-            title: 'Shortcuts',
-            subtitle: _modDescription(),
-          ),
+          const PageHeader(title: 'Shortcuts'),
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(32),
@@ -76,13 +71,6 @@ class ShortcutsPage extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  /// The configured MOD key(s) in words, or scrcpy's default.
-  static String _modDescription() {
-    final mods = SettingsService.currentSettings?.shortcutMod ?? const [];
-    if (mods.isEmpty) return 'MOD = Left Alt or Left Super (Win / Cmd)';
-    return 'MOD = ${mods.map((m) => shortcutModNames[m] ?? m).join(' or ')}';
   }
 
   Widget _buildCategory(

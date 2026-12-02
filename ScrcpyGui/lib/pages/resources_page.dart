@@ -10,7 +10,6 @@ import '../services/settings_service.dart';
 import '../utils/command_executor.dart';
 import '../theme/app_theme_colors.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import '../services/update_service.dart';
 import '../widgets/confirm_destructive.dart';
 
@@ -22,7 +21,6 @@ class ResourcesPage extends StatefulWidget {
 }
 
 class _ResourcesPageState extends State<ResourcesPage> {
-  String _version = '';
   UpdateService? _updateResult;
   bool _hideUpdateBanner = false;
   bool _checkingUpdates = false;
@@ -33,15 +31,7 @@ class _ResourcesPageState extends State<ResourcesPage> {
   @override
   void initState() {
     super.initState();
-    _loadVersion();
     if (_startupCheckOn) _checkForUpdates();
-  }
-
-  Future<void> _loadVersion() async {
-    final packageInfo = await PackageInfo.fromPlatform();
-    setState(() {
-      _version = packageInfo.version;
-    });
   }
 
   /// [manual] is the Check for updates button, which reports every outcome.
@@ -307,9 +297,7 @@ class _ResourcesPageState extends State<ResourcesPage> {
                   onDismiss: () => setState(() => _hideUpdateBanner = true),
                 ),
               PageHeader(
-                icon: Icons.info_outline,
                 title: 'Resources',
-                subtitle: 'Scrcpy GUI v$_version, by George Englezos',
                 actions: [
                   if (!_startupCheckOn)
                     OutlinedButton.icon(

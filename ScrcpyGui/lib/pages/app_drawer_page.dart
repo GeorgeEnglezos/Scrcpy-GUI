@@ -456,7 +456,7 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
           backgroundColor: context.appBackground,
           body: Column(
             children: [
-              _buildHeader(hasDevice, controller, packages.length),
+              _buildHeader(hasDevice, controller),
               if (hasDevice) _buildCommandBar(),
               if (controller.isLoading) _buildLoadingBanner(controller),
               if (!hasDevice)
@@ -855,18 +855,12 @@ class _AppDrawerPageState extends State<AppDrawerPage> {
     );
   }
 
-  Widget _buildHeader(
-    bool hasDevice,
-    AppIconController controller,
-    int filteredCount,
-  ) {
+  Widget _buildHeader(bool hasDevice, AppIconController controller) {
     final totalCount = controller.labels.length;
     final showTools = hasDevice && totalCount > 0;
     final loading = controller.isLoading;
     return PageHeader(
-      icon: Icons.grid_view,
       title: 'App Drawer',
-      subtitle: totalCount > 0 ? '$filteredCount / $totalCount apps' : null,
       actions: [
         // Space is kept while idle so the actions do not shift when loading
         // starts or ends.

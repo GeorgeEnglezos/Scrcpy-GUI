@@ -139,7 +139,6 @@ class _LogsPageState extends State<LogsPage> {
       body: Column(
         children: [
           PageHeader(
-            icon: Icons.receipt_long,
             title: 'Logs',
             actions: [
               if (_selectedLogFile == null)

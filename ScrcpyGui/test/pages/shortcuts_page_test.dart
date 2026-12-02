@@ -19,8 +19,8 @@ void main() {
     for (final category in scrcpyShortcutCategories) {
       expect(find.text(category.title), findsOneWidget);
     }
-    // The page header is the only keyboard icon; a category whose title has
-    // no icon entry would fall back to it.
-    expect(find.byIcon(Icons.keyboard), findsOneWidget);
+    // A category whose title has no icon entry would fall back to the
+    // keyboard icon.
+    expect(find.byIcon(Icons.keyboard), findsNothing);
   });
 }

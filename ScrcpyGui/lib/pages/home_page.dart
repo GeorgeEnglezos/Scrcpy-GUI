@@ -125,11 +125,7 @@ class _HomePageState extends State<HomePage> {
           backgroundColor: context.appBackground,
           body: Column(
             children: [
-              const PageHeader(
-                icon: Icons.home,
-                title: 'Home',
-                subtitle: 'Build a scrcpy command',
-              ),
+              const PageHeader(title: 'Home'),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.all(32),
