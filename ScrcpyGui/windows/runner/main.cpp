@@ -38,6 +38,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
+  // window_manager's destroy() quits the loop without destroying the window.
+  // Tear the engine and plugins down here, while COM is still up and before
+  // the window object's destructor does it in the wrong order.
+  window.Destroy();
+
   ::CoUninitialize();
   return EXIT_SUCCESS;
 }
